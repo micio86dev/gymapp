@@ -1,0 +1,72 @@
+// End-of-rest alert: vibration, a short tone and (when allowed) a system notification.
+//
+// Android Chrome rules this respects:
+// - Audio can only start after a user gesture, so we unlock it on the first tap ("Start rest").
+// - Vibration needs prior user activation too, and is silently ignored when the page is hidden
+//   in some builds, so the notification is the fallback that works with the screen locked.
+// - When the screen is locked the JS timer may be frozen; on return the timer state is recomputed
+//   from timestamps and the alert fires then (see timers-store.ts).
+
+import { t } from './i18n';
+
+let audio: AudioContext | null = null;
+
+export function unlockAudio(): void {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    audio ??= new Ctx();
+    if (audio.state === 'suspended') void audio.resume();
+  } catch {
+    // Audio is optional; vibration and notifications still work.
+  }
+}
+
+export async function requestNotifications(): Promise<void> {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'default') return;
+  try {
+    await Notification.requestPermission();
+  } catch {
+    // Ignored: the user can still rely on sound and vibration.
+  }
+}
+
+function tone(): void {
+  if (!audio || audio.state !== 'running') return;
+  const now = audio.currentTime;
+  for (let i = 0; i < 3; i++) {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.0001, now + i * 0.35);
+    gain.gain.exponentialRampToValueAtTime(0.4, now + i * 0.35 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.35 + 0.25);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(now + i * 0.35);
+    osc.stop(now + i * 0.35 + 0.3);
+  }
+}
+
+export async function alertRestFinished(): Promise<void> {
+  tone();
+  try {
+    navigator.vibrate?.([400, 200, 400, 200, 400]);
+  } catch {
+    // Not supported: ignore.
+  }
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      const reg = await navigator.serviceWorker?.ready;
+      await reg?.showNotification(t('alert.restFinished'), {
+        body: t('alert.restBody'),
+        tag: 'rest-timer',
+        vibrate: [400, 200, 400, 200, 400],
+        renotify: true,
+        icon: '/icon.svg',
+      } as NotificationOptions);
+    } catch {
+      // Notification failed: sound/vibration already attempted.
+    }
+  }
+}

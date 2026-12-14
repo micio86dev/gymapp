@@ -1,0 +1,12 @@
+node_modules
+dist
+.astro
+data
+.env
+.env.*
+*.db
+*.db-*
+*.csv
+*.zip
+.git
+.DS_Store

@@ -1,0 +1,377 @@
+import { getApp } from '../app';
+import { h, byId, toast } from '../dom';
+import { t } from '../i18n';
+import { clampRestSeconds, parseNumber } from '../../lib/numbers';
+import { ValidationError } from '../idb';
+import { alertRestFinished, requestNotifications, unlockAudio } from '../alerts';
+import {
+  addExercise,
+  addSet,
+  deleteSet,
+  deleteWorkout,
+  loadWorkout,
+  updateSet,
+  updateWorkout,
+  type ExerciseRow,
+  type SetRow,
+  type WorkoutRow,
+} from '../store';
+import {
+  loadClock,
+  loadRestAndCheck,
+  saveClock,
+  saveRest,
+  setActiveWorkoutId,
+} from '../timers-store';
+import {
+  DEFAULT_REST_MS,
+  REST_EXTRA_MS,
+  formatDuration,
+  restAddTime,
+  restPause,
+  restRemainingMs,
+  restReset,
+  restResume,
+  restStart,
+  restTick,
+  workoutClockFinish,
+  workoutClockInit,
+  workoutClockPause,
+  workoutClockResume,
+  workoutClockStart,
+  workoutElapsedMs,
+  type RestTimer,
+  type WorkoutClock,
+} from '../../lib/timers';
+
+
+export async function mountWorkout(): Promise<void> {
+  const { db, engine } = await getApp();
+  const id = new URLSearchParams(location.search).get('id');
+  const root = byId('workout');
+  if (!id) {
+    window.location.href = '/';
+    return;
+  }
+
+  let workout = await loadWorkout(db, id);
+  if (!workout) {
+    root.replaceChildren(h('p', { class: 'muted' }, t('workout.notFound')));
+    return;
+  }
+  const isActive = workout.status === 'active';
+
+  // Workout clock: stored per workout; rebuilt from the workout record if the meta entry is missing.
+  let clock: WorkoutClock = (await loadClock(db, id)) ?? {
+    ...workoutClockInit(),
+    status: isActive ? 'running' : 'finished',
+    startedAt: workout.startedAt,
+    segmentStartedAt: isActive ? Date.now() : null,
+    accumulatedMs: workout.elapsedMs,
+    endedAt: workout.endedAt,
+  };
+
+  // Rest timer is device-wide. Restored from storage and checked for an alert that came due while away.
+  const restLoaded = await loadRestAndCheck(db);
+  let rest: RestTimer = restLoaded.state;
+  if (restLoaded.fire) void alertRestFinished();
+  await saveRest(db, rest);
+
+  // ---- Static skeleton ----
+  const clockEl = h('strong', { class: 'big-time', 'aria-live': 'off' }, '00:00');
+  const clockBtn = h('button', { class: 'btn secondary', type: 'button', onclick: toggleClock });
+  const finishBtn = h('button', { class: 'btn danger', type: 'button', onclick: finish }, t('workout.finish'));
+  const restEl = h('strong', { class: 'big-time rest-time' }, '02:00');
+  const restPrimary = h('button', { class: 'btn', type: 'button', onclick: restToggle });
+  const restReset_ = h('button', { class: 'btn secondary', type: 'button', onclick: restResetClick }, t('workout.reset'));
+  const restPlus = h('button', { class: 'btn secondary', type: 'button', onclick: restPlusClick }, t('workout.plus30'));
+  const bodyweight = h('input', {
+    type: 'text',
+    inputmode: 'decimal',
+    placeholder: '82.5',
+    'aria-label': t('workout.bodyWeight'),
+    onchange: async (e: Event) => {
+      const value = parseNumber((e.target as HTMLInputElement).value);
+      await mutate(() => updateWorkout(db, workout!, { bodyweightKg: value }));
+    },
+  }) as HTMLInputElement;
+  bodyweight.value = workout.bodyweightKg?.toString() ?? '';
+  const notes = h('textarea', {
+    rows: 2,
+    placeholder: t('workout.notesPlaceholder'),
+    'aria-label': t('workout.notesPlaceholder'),
+    onchange: async (e: Event) => {
+      const value = (e.target as HTMLTextAreaElement).value.trim() || null;
+      await mutate(() => updateWorkout(db, workout!, { notes: value }));
+    },
+  }) as HTMLTextAreaElement;
+  notes.value = workout.notes ?? '';
+  const exerciseList = h('div', { class: 'stack' });
+  const newExerciseInput = h('input', { type: 'text', placeholder: t('workout.addExercise'), 'aria-label': t('workout.addExercise') }) as HTMLInputElement;
+
+  root.replaceChildren(
+    h(
+      'section',
+      { class: 'card timers' },
+      h('div', { class: 'row between' }, h('span', { class: 'label' }, t('workout.time')), clockEl),
+      h('div', { class: 'row' }, clockBtn, finishBtn),
+      h('hr'),
+      h('div', { class: 'row between' }, h('span', { class: 'label' }, t('workout.rest')), restEl),
+      h('div', { class: 'row wrap' }, restPrimary, restPlus, restReset_),
+      h(
+        'label',
+        { class: 'inline' },
+        t('workout.restSeconds') + ' ',
+        h('input', {
+          type: 'number',
+          inputmode: 'numeric',
+          min: 5,
+          value: Math.round(rest.durationMs / 1000),
+          'aria-label': t('workout.restSecondsAria'),
+          onchange: async (e: Event) => {
+            const seconds = clampRestSeconds(Number((e.target as HTMLInputElement).value));
+            rest = restReset({ ...rest, durationMs: seconds * 1000 });
+            await saveRest(db, rest);
+            tick();
+          },
+        }),
+      ),
+    ),
+    h('section', { class: 'card' }, h('label', {}, t('workout.bodyWeight'), bodyweight)),
+    exerciseList,
+    h(
+      'section',
+      { class: 'card' },
+      h('div', { class: 'row' }, newExerciseInput, h('button', { class: 'btn', type: 'button', onclick: addEx }, t('workout.add'))),
+    ),
+    h('section', { class: 'card' }, h('label', {}, t('workout.notes'), notes)),
+    h('section', { class: 'card' }, h('button', { class: 'btn danger block', type: 'button', onclick: removeWorkout }, t('workout.delete'))),
+  );
+
+  // ---- Actions ----
+  async function reload(): Promise<void> {
+    workout = (await loadWorkout(db, id!)) ?? workout;
+    renderExercises();
+  }
+
+  async function mutate(fn: () => Promise<void>): Promise<void> {
+    try {
+      await fn();
+      void engine.sync();
+    } catch (err) {
+      toast(err instanceof ValidationError ? t('error.invalidValue') : t('error.couldNotSave'));
+    }
+  }
+
+  function renderExercises(): void {
+    exerciseList.replaceChildren(...workout!.exercises.map((ex) => exerciseCard(ex)));
+    if (workout!.exercises.length === 0) {
+      exerciseList.append(h('p', { class: 'muted' }, t('workout.emptyHint')));
+    }
+  }
+
+  function exerciseCard(ex: ExerciseRow): HTMLElement {
+    return h(
+      'section',
+      { class: 'card exercise' },
+      h('h3', {}, ex.name),
+      h(
+        'div',
+        { class: 'set-head' },
+        h('span', {}, t('workout.setHeaderNumber')),
+        h('span', {}, t('workout.setHeaderKg')),
+        h('span', {}, t('workout.setHeaderReps')),
+        h('span', {}, t('workout.setHeaderBand')),
+        h('span', {}, t('workout.setHeaderDone')),
+        h('span', {}, ''),
+      ),
+      ...ex.sets.map((s, i) => setRow(ex, s, i)),
+      h(
+        'button',
+        {
+          class: 'btn secondary block',
+          type: 'button',
+          onclick: () => mutate(async () => {
+            await addSet(db, workout!.id, ex);
+            await reload();
+          }),
+        },
+        t('workout.addSet'),
+      ),
+    );
+  }
+
+  function setRow(ex: ExerciseRow, s: SetRow, index: number): HTMLElement {
+    const weight = h('input', {
+      type: 'text',
+      inputmode: 'decimal',
+      'aria-label': `${t('aria.set', { exercise: ex.name, n: index + 1 })} · ${t('aria.weight')}`,
+      value: s.weightKg ?? '',
+      onchange: (e: Event) => mutate(() => updateSet(db, s, { weightKg: parseNumber((e.target as HTMLInputElement).value) })),
+    }) as HTMLInputElement;
+    const reps = h('input', {
+      type: 'text',
+      inputmode: 'numeric',
+      'aria-label': `${t('aria.set', { exercise: ex.name, n: index + 1 })} · ${t('aria.reps')}`,
+      value: s.reps ?? '',
+      onchange: (e: Event) => mutate(() => updateSet(db, s, { reps: parseNumber((e.target as HTMLInputElement).value) })),
+    }) as HTMLInputElement;
+    const band = h('input', {
+      type: 'text',
+      placeholder: t('workout.bandPlaceholder'),
+      'aria-label': `${t('aria.set', { exercise: ex.name, n: index + 1 })} · ${t('aria.band')}`,
+      value: s.assistance ?? '',
+      onchange: (e: Event) => {
+        const v = (e.target as HTMLInputElement).value.trim();
+        return mutate(() => updateSet(db, s, { assistance: v === '' ? null : v }));
+      },
+    }) as HTMLInputElement;
+    const done = h(
+      'button',
+      {
+        class: `check ${s.completed ? 'on' : ''}`,
+        type: 'button',
+        'aria-pressed': s.completed ? 'true' : 'false',
+        'aria-label': `${t('aria.set', { exercise: ex.name, n: index + 1 })} · ${t('aria.done')}`,
+        onclick: () => completeSet(s),
+      },
+      s.completed ? '✓' : '',
+    );
+    const remove = h(
+      'button',
+      {
+        class: 'icon danger',
+        type: 'button',
+        'aria-label': `${t('aria.delete')} · ${t('aria.set', { exercise: ex.name, n: index + 1 })}`,
+        onclick: () => mutate(async () => {
+          await deleteSet(db, s);
+          await reload();
+        }),
+      },
+      '×',
+    );
+    return h('div', { class: 'set-row' }, h('span', { class: 'idx' }, index + 1), weight, reps, band, done, remove);
+  }
+
+  async function completeSet(s: SetRow): Promise<void> {
+    const nowDone = !s.completed;
+    await mutate(() => updateSet(db, s, { completed: nowDone }));
+    if (nowDone) {
+      // Completing a set starts the rest countdown automatically.
+      unlockAudio();
+      void requestNotifications();
+      rest = restStart({ ...rest, durationMs: rest.durationMs || DEFAULT_REST_MS }, Date.now());
+      await saveRest(db, rest);
+      tick();
+    }
+    await reload();
+  }
+
+  async function addEx(): Promise<void> {
+    const name = newExerciseInput.value.trim();
+    if (!name) return;
+    newExerciseInput.value = '';
+    await mutate(() => addExercise(db, workout!, name));
+    await reload();
+  }
+
+  // ---- Workout clock ----
+  async function toggleClock(): Promise<void> {
+    if (!isActive) return;
+    const now = Date.now();
+    clock = clock.status === 'running' ? workoutClockPause(clock, now) : workoutClockResume(clock, now);
+    await saveClock(db, id!, clock);
+    await mutate(() => updateWorkout(db, workout!, { elapsedMs: workoutElapsedMs(clock, now) }));
+    tick();
+  }
+
+  async function finish(): Promise<void> {
+    if (!isActive) return;
+    const now = Date.now();
+    clock = workoutClockFinish(clock, now);
+    await saveClock(db, id!, clock);
+    await mutate(() =>
+      updateWorkout(db, workout!, {
+        status: 'finished',
+        endedAt: now,
+        elapsedMs: workoutElapsedMs(clock, now),
+      }),
+    );
+    await setActiveWorkoutId(db, null);
+    void engine.sync();
+    window.location.href = '/';
+  }
+
+  async function removeWorkout(): Promise<void> {
+    await mutate(() => deleteWorkout(db, workout!));
+    await setActiveWorkoutId(db, null);
+    window.location.href = '/';
+  }
+
+  // ---- Rest controls ----
+  async function restToggle(): Promise<void> {
+    const now = Date.now();
+    if (rest.status === 'running') rest = restPause(rest, now);
+    else if (rest.status === 'paused') rest = restResume(rest, now);
+    else rest = restStart(rest, now);
+    await saveRest(db, rest);
+    tick();
+  }
+
+  async function restResetClick(): Promise<void> {
+    rest = restReset(rest);
+    await saveRest(db, rest);
+    tick();
+  }
+
+  async function restPlusClick(): Promise<void> {
+    rest = restAddTime(rest, Date.now(), REST_EXTRA_MS);
+    await saveRest(db, rest);
+    tick();
+  }
+
+  // ---- Rendering of timers from timestamps (never from counters) ----
+  function tick(): void {
+    const now = Date.now();
+    clockEl.textContent = formatDuration(workoutElapsedMs(clock, now));
+    clockBtn.textContent = clock.status === 'running' ? t('workout.pause') : t('workout.resume');
+    clockBtn.disabled = !isActive;
+    finishBtn.disabled = !isActive;
+
+    const check = restTick(rest, now);
+    if (check.fire) {
+      rest = check.state;
+      void saveRest(db, rest);
+      void alertRestFinished();
+    }
+    restEl.textContent = formatDuration(restRemainingMs(rest, now));
+    restPrimary.textContent =
+      rest.status === 'running' ? t('workout.pause') : rest.status === 'paused' ? t('workout.resume') : t('workout.startRest');
+    restPlus.disabled = false;
+  }
+
+  // Refresh immediately when the user returns (screen unlock, app switch back, page reload).
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void refreshFromStorage();
+  });
+  window.addEventListener('pageshow', () => void refreshFromStorage());
+
+  async function refreshFromStorage(): Promise<void> {
+    const stored = await loadRestAndCheck(db);
+    rest = stored.state;
+    if (stored.fire) void alertRestFinished();
+    await saveRest(db, rest);
+    tick();
+  }
+
+  renderExercises();
+  tick();
+  const interval = window.setInterval(tick, 250);
+  window.addEventListener('pagehide', () => window.clearInterval(interval));
+  if (!isActive) {
+    // Finished workouts are read-only for timers.
+    clockBtn.disabled = true;
+    finishBtn.disabled = true;
+  }
+  void saveClock(db, id, clock);
+}

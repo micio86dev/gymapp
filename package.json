@@ -1,0 +1,42 @@
+{
+  "name": "gymapp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "start": "node --env-file-if-exists=.env dist/server/entry.mjs",
+    "test": "vitest run",
+    "seed": "tsx src/db/seed-cli.ts",
+    "import:gymday": "tsx scripts/import-gymday.ts",
+    "check:gymday": "tsx scripts/gymday-check.ts",
+    "hash-password": "tsx scripts/hash-password.ts",
+    "token": "tsx scripts/create-token.ts",
+    "test:watch": "vitest",
+    "db:generate": "drizzle-kit generate",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.2.0",
+    "@node-rs/argon2": "^2.2.2",
+    "astro": "^7.5.1",
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4",
+    "jszip": "^3.10.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.12",
+    "drizzle-kit": "^0.31.11",
+    "fake-indexeddb": "^6.2.9",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

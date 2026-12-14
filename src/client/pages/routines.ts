@@ -1,0 +1,163 @@
+import { getApp } from '../app';
+import { h, byId, toast } from '../dom';
+import { t } from '../i18n';
+import { parseSetCount } from '../../lib/numbers';
+import { ValidationError } from '../idb';
+import {
+  deleteRoutine,
+  duplicateRoutine,
+  loadRoutines,
+  saveRoutine,
+  type ExerciseDraft,
+  type RoutineRow,
+} from '../store';
+
+// Routine list and editor. ?id=<uuid> edits a routine, ?new=1 creates one.
+export async function mountRoutines(): Promise<void> {
+  const { db, engine } = await getApp();
+  const root = byId('routines');
+  const params = new URLSearchParams(location.search);
+  const id = params.get('id');
+  const isNew = params.get('new') === '1';
+
+  if (id || isNew) {
+    const routine = id ? (await loadRoutines(db)).find((r) => r.id === id) : undefined;
+    if (id && !routine) {
+      root.replaceChildren(h('p', { class: 'muted' }, t('workout.notFound')));
+      return;
+    }
+    renderEditor(routine);
+  } else {
+    await renderList();
+    engine.subscribe((s) => {
+      if (s.state === 'synced') void renderList();
+    });
+  }
+
+  async function renderList(): Promise<void> {
+    const routines = await loadRoutines(db);
+    root.replaceChildren(
+      h(
+        'a',
+        { class: 'btn block', href: '/routines?new=1' },
+        t('routines.new'),
+      ),
+      ...routines.map((r) =>
+        h(
+          'section',
+          { class: 'card' },
+          h('strong', {}, r.name),
+          h('span', { class: 'muted' }, r.exercises.map((e) => e.name).join(' · ') || t('today.noExercises')),
+          h(
+            'div',
+            { class: 'row wrap' },
+            h('a', { class: 'btn secondary', href: `/routines?id=${encodeURIComponent(r.id)}` }, t('routines.edit')),
+            h('button', { class: 'btn secondary', type: 'button', onclick: () => copy(r) }, t('routines.duplicate')),
+            h('button', { class: 'btn danger', type: 'button', onclick: () => remove(r) }, t('routines.delete')),
+          ),
+        ),
+      ),
+    );
+    if (routines.length === 0) root.append(h('p', { class: 'muted' }, t('today.noRoutines')));
+  }
+
+  async function copy(r: RoutineRow): Promise<void> {
+    await duplicateRoutine(db, r);
+    void engine.sync();
+    await renderList();
+  }
+
+  async function remove(r: RoutineRow): Promise<void> {
+    await deleteRoutine(db, r.id);
+    void engine.sync();
+    await renderList();
+  }
+
+  function renderEditor(routine: RoutineRow | undefined): void {
+    const drafts: ExerciseDraft[] = routine
+      ? routine.exercises.map((e) => ({ id: e.id, name: e.name, targetSets: e.targetSets, targetReps: e.targetReps, notes: e.notes }))
+      : [];
+    const nameInput = h('input', { type: 'text', value: routine?.name ?? '', 'aria-label': t('routines.name') }) as HTMLInputElement;
+    const list = h('div', { class: 'stack' });
+    const newName = h('input', { type: 'text', placeholder: t('routines.exerciseName'), 'aria-label': t('routines.exerciseName') }) as HTMLInputElement;
+    const newSets = h('input', { type: 'text', inputmode: 'numeric', placeholder: t('routines.sets'), 'aria-label': t('routines.sets') }) as HTMLInputElement;
+    const newReps = h('input', { type: 'text', placeholder: t('routines.reps'), 'aria-label': t('routines.reps') }) as HTMLInputElement;
+
+    function paint(): void {
+      list.replaceChildren(
+        ...drafts.map((d, i) =>
+          h(
+            'div',
+            { class: 'card editor-row' },
+            h('strong', {}, d.name),
+            h('span', { class: 'muted' }, `${d.targetSets ?? '—'} × ${d.targetReps ?? '—'}`),
+            h(
+              'div',
+              { class: 'row wrap' },
+              h('button', { class: 'btn secondary', type: 'button', disabled: i === 0, onclick: () => move(i, -1), 'aria-label': t('routines.moveUp') }, '↑'),
+              h('button', { class: 'btn secondary', type: 'button', disabled: i === drafts.length - 1, onclick: () => move(i, 1), 'aria-label': t('routines.moveDown') }, '↓'),
+              h('button', { class: 'btn danger', type: 'button', onclick: () => { drafts.splice(i, 1); paint(); }, 'aria-label': t('routines.removeExercise') }, '×'),
+            ),
+          ),
+        ),
+      );
+      if (drafts.length === 0) list.append(h('p', { class: 'muted' }, t('today.noExercises')));
+    }
+
+    function move(i: number, delta: number): void {
+      const j = i + delta;
+      if (j < 0 || j >= drafts.length) return;
+      [drafts[i], drafts[j]] = [drafts[j], drafts[i]];
+      paint();
+    }
+
+    async function save(): Promise<void> {
+      const name = nameInput.value.trim();
+      if (!name) {
+        toast(t('routines.nameRequired'));
+        return;
+      }
+      try {
+        await saveRoutine(db, { id: routine?.id, name, notes: routine?.notes ?? null, exercises: drafts });
+      } catch (err) {
+        toast(err instanceof ValidationError ? t('error.invalidValue') : t('error.couldNotSave'));
+        return;
+      }
+      void engine.sync();
+      window.location.href = '/routines';
+    }
+
+    root.replaceChildren(
+      h('section', { class: 'card' }, h('label', {}, t('routines.name'), nameInput)),
+      list,
+      h(
+        'section',
+        { class: 'card' },
+        h('h3', {}, t('routines.addExercise')),
+        newName,
+        h('div', { class: 'row' }, newSets, newReps),
+        h(
+          'button',
+          {
+            class: 'btn secondary block',
+            type: 'button',
+            onclick: () => {
+              const name = newName.value.trim();
+              if (!name) return;
+              const sets = parseSetCount(newSets.value);
+              drafts.push({ name, targetSets: sets, targetReps: newReps.value.trim() || null, notes: null });
+              newName.value = '';
+              newSets.value = '';
+              newReps.value = '';
+              paint();
+            },
+          },
+          t('workout.add'),
+        ),
+      ),
+      h('section', { class: 'card' }, h('button', { class: 'btn block', type: 'button', onclick: save }, t('routines.save'))),
+      h('a', { class: 'btn secondary block', href: '/routines' }, t('routines.back')),
+    );
+    paint();
+  }
+}

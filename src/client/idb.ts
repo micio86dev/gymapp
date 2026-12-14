@@ -1,0 +1,177 @@
+import { ENTITY_SCHEMAS } from '../lib/schemas';
+
+// IndexedDB layer: the device's local source of truth during workouts.
+// Every local write updates the record and enqueues it in the outbox in ONE transaction,
+// so a refresh, crash or offline period can never leave a change applied but unqueued.
+
+export type EntityName = 'routine' | 'routineExercise' | 'workout' | 'workoutExercise' | 'workoutSet';
+
+export const ENTITY_STORE: Record<EntityName, string> = {
+  routine: 'routines',
+  routineExercise: 'routineExercises',
+  workout: 'workouts',
+  workoutExercise: 'workoutExercises',
+  workoutSet: 'workoutSets',
+};
+
+export const DATA_STORES = Object.values(ENTITY_STORE);
+const ALL_STORES = [...DATA_STORES, 'outbox', 'meta'];
+
+// Thrown when a local write fails the shared schema. The UI shows a translated message, never `issues`.
+export class ValidationError extends Error {
+  constructor(public issues: string[]) {
+    super('validation failed');
+  }
+}
+
+export interface SyncRecord {
+  id: string;
+  updatedAt: number;
+  deletedAt: number | null;
+  [field: string]: unknown;
+}
+
+// One pending record per (entity, id): the newest local state. `seq` orders the queue.
+export interface OutboxEntry {
+  key: string;
+  seq: number;
+  entity: EntityName;
+  record: SyncRecord;
+}
+
+export function openAppDb(name = 'gymapp'): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(name, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      for (const store of DATA_STORES) {
+        if (!db.objectStoreNames.contains(store)) db.createObjectStore(store, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('outbox')) db.createObjectStore('outbox', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('database-blocked'));
+  });
+}
+
+// Runs `fn` inside one transaction. Requests issued by `fn` complete before it commits.
+export function runTx<T>(
+  db: IDBDatabase,
+  stores: string[],
+  mode: IDBTransactionMode,
+  fn: (tx: IDBTransaction) => T | Promise<T> | void,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(stores, mode);
+    let result: T;
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
+    try {
+      const out = fn(tx);
+      if (out instanceof Promise) {
+        out.then(
+          (v) => (result = v),
+          (e) => {
+            tx.abort();
+            reject(e);
+          },
+        );
+      } else {
+        result = out as T;
+      }
+    } catch (e) {
+      tx.abort();
+      reject(e);
+    }
+  });
+}
+
+function req<T>(r: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+
+export function readAll<T>(db: IDBDatabase, store: string): Promise<T[]> {
+  return runTx(db, [store], 'readonly', (tx) => req(tx.objectStore(store).getAll() as IDBRequest<T[]>));
+}
+
+export function readOne<T>(db: IDBDatabase, store: string, key: string): Promise<T | undefined> {
+  return runTx(db, [store], 'readonly', (tx) => req(tx.objectStore(store).get(key) as IDBRequest<T | undefined>));
+}
+
+let seqCounter = 0;
+function nextSeq(): number {
+  seqCounter = (seqCounter + 1) % 1000;
+  return Date.now() * 1000 + seqCounter;
+}
+
+// Writes the record locally and enqueues it, atomically. `updatedAt` is stamped here.
+// The record is validated against the shared schema first: invalid data never reaches the device store.
+export function putLocal(db: IDBDatabase, entity: EntityName, record: SyncRecord, now: number = Date.now()): Promise<SyncRecord> {
+  const parsed = ENTITY_SCHEMAS[entity].safeParse({ ...record, updatedAt: now });
+  if (!parsed.success) {
+    return Promise.reject(
+      new ValidationError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`)),
+    );
+  }
+  const stamped = parsed.data as SyncRecord;
+  const entry: OutboxEntry = { key: `${entity}:${record.id}`, seq: nextSeq(), entity, record: stamped };
+  return runTx(db, [ENTITY_STORE[entity], 'outbox'], 'readwrite', (tx) => {
+    tx.objectStore(ENTITY_STORE[entity]).put(stamped);
+    tx.objectStore('outbox').put(entry);
+    return stamped;
+  });
+}
+
+// Applies a record received from the server with the same last-write-wins rule as the server.
+export function applyRemote(db: IDBDatabase, entity: EntityName, record: SyncRecord): Promise<'applied' | 'ignored'> {
+  return runTx(db, [ENTITY_STORE[entity]], 'readwrite', (tx) => {
+    const store = tx.objectStore(ENTITY_STORE[entity]);
+    return req(store.get(record.id) as IDBRequest<SyncRecord | undefined>).then((local) => {
+      if (local && local.updatedAt > record.updatedAt) return 'ignored' as const;
+      store.put(record);
+      return 'applied' as const;
+    });
+  });
+}
+
+export function outboxCount(db: IDBDatabase): Promise<number> {
+  return runTx(db, ['outbox'], 'readonly', (tx) => req(tx.objectStore('outbox').count()));
+}
+
+// Oldest pending entries first. The outbox is small, so sorting in memory is fine.
+export function readOutbox(db: IDBDatabase, limit = 100): Promise<OutboxEntry[]> {
+  return readAll<OutboxEntry>(db, 'outbox').then((all) => all.sort((a, b) => a.seq - b.seq).slice(0, limit));
+}
+
+// Removes an outbox entry only if it has not been changed since it was sent.
+// A newer local edit (higher seq) stays queued.
+export function ackOutbox(db: IDBDatabase, sent: Array<{ key: string; seq: number }>): Promise<void> {
+  return runTx(db, ['outbox'], 'readwrite', (tx) => {
+    const store = tx.objectStore('outbox');
+    for (const s of sent) {
+      store.get(s.key).onsuccess = (ev) => {
+        const current = (ev.target as IDBRequest<OutboxEntry | undefined>).result;
+        if (current && current.seq === s.seq) store.delete(s.key);
+      };
+    }
+  });
+}
+
+export function getMeta<T>(db: IDBDatabase, key: string): Promise<T | undefined> {
+  return runTx(db, ['meta'], 'readonly', (tx) => {
+    return req(tx.objectStore('meta').get(key) as IDBRequest<{ key: string; value: T } | undefined>).then((row) => row?.value);
+  });
+}
+
+export function setMeta<T>(db: IDBDatabase, key: string, value: T): Promise<void> {
+  return runTx(db, ['meta'], 'readwrite', (tx) => {
+    tx.objectStore('meta').put({ key, value });
+  });
+}
+

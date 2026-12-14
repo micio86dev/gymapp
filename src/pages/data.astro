@@ -1,0 +1,12 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout titleKey="page.data">
+  <section id="data" class="stack"></section>
+</Layout>
+
+<script>
+  import { mountData } from '../client/pages/data';
+  void mountData();
+</script>

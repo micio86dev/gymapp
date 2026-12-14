@@ -1,0 +1,12 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout titleKey="page.routines">
+  <section id="routines" class="stack"></section>
+</Layout>
+
+<script>
+  import { mountRoutines } from '../client/pages/routines';
+  void mountRoutines();
+</script>

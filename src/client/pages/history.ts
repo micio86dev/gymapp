@@ -1,0 +1,125 @@
+import { getApp } from '../app';
+import { h, byId, formatKg, svgEl } from '../dom';
+import { t, formatDate } from '../i18n';
+import { loadWorkouts, type WorkoutRow } from '../store';
+import { exerciseProgression, historySetsFromWorkouts } from '../../lib/progression';
+import { chartSeries, type ChartPoint, chartGeometry } from '../../lib/chart';
+import { formatDuration } from '../../lib/timers';
+
+// Simple line chart as inline SVG: one point per session. The geometry comes from lib/chart.
+function chart(points: ChartPoint[]): SVGElement {
+  const width = 320;
+  const height = 140;
+  const pad = 12;
+  const geometry = chartGeometry(points, width, height, pad);
+  const svg = svgEl('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': t('history.chartLabel'), class: 'chart' });
+  if (geometry.points.length === 0) return svg;
+  svg.append(svgEl('polyline', { points: geometry.polyline, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5 }));
+  for (const p of geometry.points) svg.append(svgEl('circle', { cx: p.cx, cy: p.cy, r: 3.5, fill: 'var(--accent)' }));
+  return svg;
+}
+
+export async function mountHistory(): Promise<void> {
+  const { db, engine } = await getApp();
+  const root = byId('history');
+  const workouts = await loadWorkouts(db);
+  if (workouts.length === 0) {
+    // New device: history arrives with the first sync. Reload once it has landed.
+    const unsubscribe = engine.subscribe((s) => {
+      if (s.state === 'synced') {
+        unsubscribe();
+        location.reload();
+      }
+    });
+  }
+  const finished = workouts.filter((w) => w.status === 'finished');
+  const sets = historySetsFromWorkouts(workouts);
+  const names = [...new Set(sets.map((s) => s.exerciseName))].sort((a, b) => a.localeCompare(b));
+
+  const select = h(
+    'select',
+    { 'aria-label': t('history.exercise') },
+    names.map((n) => h('option', { value: n }, n)),
+  ) as HTMLSelectElement;
+  const detail = h('div', { class: 'stack' });
+
+  function paint(name: string): void {
+    const p = exerciseProgression(sets, name, 50);
+    const points = chartSeries(p.sessions);
+    const change = p.changeInEstimated1RMKg;
+
+    detail.replaceChildren(
+      h(
+        'section',
+        { class: 'card' },
+        h('span', { class: 'label' }, t('history.bestSet')),
+        h(
+          'strong',
+          { class: 'big' },
+          p.bestSet
+            ? `${p.bestSet.weightKg !== null ? formatKg(p.bestSet.weightKg) + ' × ' : ''}${p.bestSet.reps} ${t('history.reps')}${p.bestSet.assistance ? ' · ' + p.bestSet.assistance : ''}`
+            : t('history.noData'),
+        ),
+        h(
+          'span',
+          { class: 'muted' },
+          change === null
+            ? t('history.noChange')
+            : `${t('history.change')}: ${change > 0 ? '+' : ''}${change} ${t('unit.kg')}`,
+        ),
+      ),
+      h('section', { class: 'card' }, chart(points)),
+      h(
+        'section',
+        { class: 'card' },
+        h('h3', {}, t('history.sessions')),
+        h(
+          'table',
+          { class: 'table' },
+          h(
+            'thead',
+            {},
+            h('tr', {}, h('th', {}, t('history.date')), h('th', {}, t('history.top')), h('th', {}, t('history.band')), h('th', {}, t('history.sets'))),
+          ),
+          h(
+            'tbody',
+            {},
+            [...p.sessions].reverse().map((s) =>
+              h(
+                'tr',
+                {},
+                h('td', {}, formatDate(s.date)),
+                h('td', {}, s.topWeightKg !== null ? `${formatKg(s.topWeightKg)} × ${s.topSetReps ?? '—'}` : `${s.topSetReps ?? '—'} ${t('history.reps')}`),
+                h('td', {}, s.topSetAssistance ?? '—'),
+                h('td', {}, s.setCount),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  select.addEventListener('change', () => paint(select.value));
+  root.replaceChildren(
+    h('section', { class: 'card' }, h('label', {}, t('history.exercise'), select)),
+    detail,
+    h('h2', { class: 'section' }, t('history.workouts')),
+    ...(finished.length === 0
+      ? [h('p', { class: 'muted' }, t('history.empty'))]
+      : finished.slice(0, 100).map((w) =>
+          h(
+            'section',
+            { class: 'card' },
+            h('strong', {}, w.name),
+            h(
+              'span',
+              { class: 'muted' },
+              `${formatDate(w.startedAt)} · ${formatDuration(w.elapsedMs)}${w.bodyweightKg !== null ? ` · ${formatKg(w.bodyweightKg)}` : ''}`,
+            ),
+          ),
+        )),
+  );
+
+  if (names.length > 0) paint(names[0]);
+}

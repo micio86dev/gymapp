@@ -1,0 +1,12 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout titleKey="page.workout" nav={false}>
+  <section id="workout" class="stack"></section>
+</Layout>
+
+<script>
+  import { mountWorkout } from '../client/pages/workout';
+  void mountWorkout();
+</script>

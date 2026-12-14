@@ -1,0 +1,12 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout titleKey="page.today">
+  <section id="today" class="stack"></section>
+</Layout>
+
+<script>
+  import { mountToday } from '../client/pages/today';
+  void mountToday();
+</script>

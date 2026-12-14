@@ -1,0 +1,56 @@
+---
+import '../styles/app.css';
+
+interface Props {
+  // Catalog key for the page title (see client/i18n.ts, page.*)
+  titleKey: string;
+  // Sync runs on signed-in pages only (the login page sets sync to false)
+  sync?: boolean;
+  nav?: boolean;
+}
+
+const { titleKey, sync = true, nav = true } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Gym" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+    <title>Gym</title>
+  </head>
+  <body data-sync={sync ? 'true' : 'false'} data-title-key={titleKey}>
+    <header class="topbar">
+      <h1 data-i18n={titleKey}>{titleKey}</h1>
+      <button id="sync-status" class="sync" type="button" data-state="idle">…</button>
+    </header>
+    <main class="content">
+      <slot />
+    </main>
+    <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+    {
+      nav && (
+        <nav class="tabbar" aria-label="Main">
+          <a href="/" data-i18n="nav.today">Today</a>
+          <a href="/routines" data-i18n="nav.routines">Routines</a>
+          <a href="/history" data-i18n="nav.history">History</a>
+          <a href="/data" data-i18n="nav.data">Data</a>
+        </nav>
+      )
+    }
+    <script>
+      import { bootShell } from '../client/app';
+      import { translateDom } from '../client/i18n';
+      translateDom();
+      bootShell({ sync: document.body.dataset.sync !== 'false' });
+    </script>
+  </body>
+</html>

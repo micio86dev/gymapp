@@ -1,0 +1,25 @@
+# Build stage: installs all dependencies (better-sqlite3 compiles here) and builds the Astro server.
+FROM node:24-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+# Runtime stage: production dependencies only. Data lives in /data (a persistent volume).
+FROM node:24-slim
+ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=4321 \
+    DATABASE_PATH=/data/gymapp.db \
+    SECURE_COOKIES=true
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/drizzle ./drizzle
+RUN mkdir -p /data && chown -R node:node /data
+VOLUME ["/data"]
+USER node
+EXPOSE 4321
+CMD ["node", "dist/server/entry.mjs"]

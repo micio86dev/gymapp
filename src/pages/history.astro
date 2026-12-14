@@ -1,0 +1,12 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout titleKey="page.history">
+  <section id="history" class="stack"></section>
+</Layout>
+
+<script>
+  import { mountHistory } from '../client/pages/history';
+  void mountHistory();
+</script>
