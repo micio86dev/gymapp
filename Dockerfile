@@ -19,7 +19,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/drizzle ./drizzle
 RUN mkdir -p /data && chown -R node:node /data
-VOLUME ["/data"]
+# /data is a persistent volume: Railway mounts its own volume, a VPS mounts one with -v (see README).
 USER node
 EXPOSE 4321
 CMD ["node", "dist/server/entry.mjs"]
