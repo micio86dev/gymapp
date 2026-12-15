@@ -26,6 +26,17 @@ export function chartGeometry(values: ChartPoint[], width: number, height: numbe
   return { points, polyline: points.map((p) => `${p.cx},${p.cy}`).join(' ') };
 }
 
+// Smallest and largest x and y of a series: the values the axis labels show. Null for an empty series.
+export function chartExtent(values: ChartPoint[]): { minX: number; maxX: number; minY: number; maxY: number } | null {
+  if (values.length === 0) return null;
+  return {
+    minX: Math.min(...values.map((v) => v.x)),
+    maxX: Math.max(...values.map((v) => v.x)),
+    minY: Math.min(...values.map((v) => v.y)),
+    maxY: Math.max(...values.map((v) => v.y)),
+  };
+}
+
 // Series shown on the history chart: estimated 1RM when the exercise has weighted sessions, otherwise reps.
 export function chartSeries(
   sessions: Array<{ date: number; bestEstimated1RMKg: number | null; topSetReps: number | null }>,

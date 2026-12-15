@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartGeometry, chartSeries } from './chart';
+import { chartExtent, chartGeometry, chartSeries } from './chart';
 
 describe('chartGeometry', () => {
   it('needs at least two points to draw a line', () => {
@@ -25,5 +25,21 @@ describe('chartSeries', () => {
     expect(weighted[0].y).toBe(100);
     const bodyweight = chartSeries([{ date: 1, bestEstimated1RMKg: null, topSetReps: 8 }]);
     expect(bodyweight[0].y).toBe(8);
+  });
+});
+
+describe('chartExtent', () => {
+  it('is the smallest and largest x and y of the series, for the axis labels', () => {
+    expect(
+      chartExtent([
+        { x: 30, y: 80 },
+        { x: 10, y: 100.5 },
+        { x: 20, y: 90 },
+      ]),
+    ).toEqual({ minX: 10, maxX: 30, minY: 80, maxY: 100.5 });
+  });
+
+  it('is null for an empty series', () => {
+    expect(chartExtent([])).toBeNull();
   });
 });

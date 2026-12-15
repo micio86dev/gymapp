@@ -35,11 +35,13 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-// Completed sets with at least one rep for the exercise (name match is case-insensitive).
+import { exerciseKey } from './exercise-names';
+
+// Completed sets with at least one rep for the exercise (name match ignores case, spacing and plural variants).
 export function countableSets(sets: HistorySet[], exerciseName: string): HistorySet[] {
-  const wanted = exerciseName.trim().toLowerCase();
+  const wanted = exerciseKey(exerciseName);
   return sets.filter(
-    (s) => s.exerciseName.trim().toLowerCase() === wanted && s.completed && s.reps !== null && s.reps > 0,
+    (s) => exerciseKey(s.exerciseName) === wanted && s.completed && s.reps !== null && s.reps > 0,
   );
 }
 
@@ -106,6 +108,8 @@ export function exerciseProgression(sets: HistorySet[], exerciseName: string, la
   // Overall best: highest estimated 1RM among weighted sets; otherwise the set with most reps.
   let bestSet: ExerciseProgression['bestSet'] = null;
   for (const s of countableSets(sets, exerciseName)) {
+    // An assisted set (band, machine assistance) is not a best lift: it is excluded from the best set.
+    if ((s.assistance ?? '').trim() !== '') continue;
     const e1rm = s.weightKg !== null ? estimated1RM(s.weightKg, s.reps!) : null;
     const current = bestSet;
     const better =

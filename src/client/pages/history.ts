@@ -3,7 +3,7 @@ import { h, byId, formatKg, svgEl } from '../dom';
 import { t, formatDate } from '../i18n';
 import { deleteAllFinishedWorkouts, loadWorkouts, type WorkoutRow } from '../store';
 import { exerciseProgression, historySetsFromWorkouts } from '../../lib/progression';
-import { chartSeries, type ChartPoint, chartGeometry } from '../../lib/chart';
+import { chartExtent, chartSeries, type ChartPoint, chartGeometry } from '../../lib/chart';
 import { formatDuration } from '../../lib/timers';
 
 // Simple line chart as inline SVG: one point per session. The geometry comes from lib/chart.
@@ -16,7 +16,24 @@ function chart(points: ChartPoint[]): SVGElement {
   if (geometry.points.length === 0) return svg;
   svg.append(svgEl('polyline', { points: geometry.polyline, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5 }));
   for (const p of geometry.points) svg.append(svgEl('circle', { cx: p.cx, cy: p.cy, r: 3.5, fill: 'var(--accent)' }));
+  // Axis labels: the value range on the left and the first and last session dates along the bottom.
+  const extent = chartExtent(points);
+  if (extent) {
+    const label = (attrs: Record<string, string | number>, text: string): void => {
+      const el = svgEl('text', { class: 'axis-label', 'font-size': 10, ...attrs });
+      el.textContent = text;
+      svg.append(el);
+    };
+    label({ x: 2, y: pad + 4 }, String(round1(extent.maxY)));
+    label({ x: 2, y: height - pad }, String(round1(extent.minY)));
+    label({ x: pad, y: height - 1, 'text-anchor': 'start' }, formatDate(extent.minX));
+    label({ x: width - pad, y: height - 1, 'text-anchor': 'end' }, formatDate(extent.maxX));
+  }
   return svg;
+}
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
 }
 
 export async function mountHistory(): Promise<void> {

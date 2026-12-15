@@ -1,4 +1,5 @@
 // Rest duration for one completed set. Pure: no DOM, database or network access.
+import { exerciseKey } from './exercise-names';
 // Priority: the routine exercise's own rest, then 150 s for band-assisted work, then the 120 s default.
 
 export const BAND_REST_MS = 150_000;
@@ -16,7 +17,8 @@ export interface RoutineRestLookup {
 // The rest set on the routine exercise with this name, or null (no routine, no such exercise, or unset).
 export function routineRestSecondsFor(routine: RoutineRestLookup | undefined, exerciseName: string): number | null {
   if (!routine) return null;
-  return routine.exercises.find((e) => e.name === exerciseName)?.restSeconds ?? null;
+  const wanted = exerciseKey(exerciseName);
+  return routine.exercises.find((e) => exerciseKey(e.name) === wanted)?.restSeconds ?? null;
 }
 
 export function restMsForSet(source: RestSource): number {

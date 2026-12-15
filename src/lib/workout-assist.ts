@@ -1,4 +1,5 @@
 // Helpers for the workout screen: previous values, the next exercise and undo. Pure, no DOM or storage.
+import { exerciseKey } from './exercise-names';
 
 export interface AssistSet {
   id: string;
@@ -34,13 +35,13 @@ export function previousSetFor(
   exerciseName: string,
   setIndex: number,
 ): PreviousSet | null {
-  const wanted = exerciseName.trim().toLowerCase();
+  const wanted = exerciseKey(exerciseName);
   const finished = history
     .filter((w) => w.status === 'finished')
     .sort((a, b) => b.startedAt - a.startedAt);
   for (const workout of finished) {
     for (const ex of workout.exercises) {
-      if (ex.name.trim().toLowerCase() !== wanted) continue;
+      if (exerciseKey(ex.name) !== wanted) continue;
       const set = [...ex.sets].sort((a, b) => a.position - b.position)[setIndex];
       if (set) return { weightKg: set.weightKg, reps: set.reps, assistance: set.assistance };
       return null;

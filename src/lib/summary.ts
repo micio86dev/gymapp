@@ -21,6 +21,8 @@ export function workoutsThisWeek(workouts: readonly SummaryWorkout[], now: numbe
   return workouts.filter((w) => w.status === 'finished' && w.startedAt > since && w.startedAt <= now).length;
 }
 
+import { exerciseKey } from './exercise-names';
+
 // Steps back one calendar day. Subtracting 24 h would skip a day across a daylight-saving change.
 // The date is kept at noon so no local-time gap can move it onto the wrong day.
 function previousDay(ms: number): number {
@@ -50,9 +52,11 @@ export function pullUpBest(workouts: readonly SummaryWorkout[]): number | null {
   for (const w of workouts) {
     if (w.status !== 'finished') continue;
     for (const ex of w.exercises) {
-      if (ex.name.trim().toLowerCase() !== 'pull-ups') continue;
+      if (exerciseKey(ex.name) !== exerciseKey('Pull-ups')) continue;
       for (const s of ex.sets) {
-        if (!s.completed || s.assistance !== null || s.reps === null) continue;
+        // Blank assistance (as imports store an unassisted set) counts as clean.
+        const assisted = (s.assistance ?? '').trim() !== '';
+        if (!s.completed || assisted || s.reps === null) continue;
         if (best === null || s.reps > best) best = s.reps;
       }
     }
