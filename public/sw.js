@@ -1,10 +1,11 @@
 // gymapp service worker: caches the app shell and static assets so the app opens offline.
 // Data never lives here: all workout data is in IndexedDB on the device.
-const VERSION = 'gymapp-v5';
+// Bumped with the install metadata and the illustrations: the new worker caches them and drops the old cache.
+const VERSION = 'gymapp-v6';
 // Pages are cached only while the user is signed in: the app asks for this with a "warm" message after the
 // home loads. Caching them at install would store the sign-in redirect instead of the page.
 const PAGES = ['/', '/workout', '/routines', '/history', '/data'];
-const STATIC = ['/manifest.webmanifest', '/icon.svg'];
+const STATIC = ['/manifest.webmanifest', '/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png'];
 const ILLUSTRATION_PATH = /^\/exercises\/[a-z0-9-]+\.svg$/;
 
 // A response is worth caching only when it is the page itself: a redirect (for example to /login) is not.
