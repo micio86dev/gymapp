@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { openAppDb, outboxCount, putLocal, readAll, type SyncRecord } from './idb';
-import { deleteAllFinishedWorkouts } from './store';
+import { applyImport, deleteAllFinishedWorkouts } from './store';
+import { planGymDayImport } from '../lib/csv';
 
 let dbCounter = 0;
 const freshDb = () => openAppDb(`history-delete-${++dbCounter}`);
@@ -44,5 +45,22 @@ describe('delete all workout history', () => {
     const db = await freshDb();
     await putLocal(db, 'workout', workout(4, 'active'));
     expect(await deleteAllFinishedWorkouts(db)).toBe(0);
+  });
+
+  it('applying the same import twice at once adds each workout once', async () => {
+    const db = await freshDb();
+    const csv = [
+      'date,workout name,exercise,set,weight,reps,distance,duration,measurement unit,notes',
+      '2026-12-01 10:00:00,Day 1,Pull-ups,1,0,5,,,,',
+      '2026-12-01 10:00:00,Day 1,Pull-ups,2,0,4,,,,',
+    ].join('\n');
+    const plan = planGymDayImport(csv, new Set());
+    const [a, b] = await Promise.all([applyImport(db, plan), applyImport(db, plan)]);
+    const { readAll } = await import('./idb');
+    expect((await readAll<{ importKey: string }>(db, 'workouts')).filter((w) => w.importKey).length).toBe(1);
+    // Every set is stored exactly once; the second apply reports them as skipped.
+    expect((await readAll<{ importKey: string | null }>(db, 'workoutSets')).filter((x) => x.importKey)).toHaveLength(2);
+    expect(a.setsAdded + b.setsAdded).toBe(2);
+    expect(a.setsSkipped + b.setsSkipped).toBe(2);
   });
 });

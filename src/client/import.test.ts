@@ -54,7 +54,7 @@ describe('Gym Day import acceptance (synthetic export with the real shape)', () 
     expect(second.report.imported).toBe(0);
     expect(second.report.duplicates).toHaveLength(13_413);
     const again = await applyImport(db, second);
-    expect(again).toEqual({ workoutsCreated: 0, setsAdded: 0 });
+    expect(again).toEqual({ workoutsCreated: 0, setsAdded: 0, setsSkipped: 0 });
     expect((await readAll<SyncRecord>(db, 'workoutSets')).length).toBe(13_413);
     expect((await readAll<SyncRecord>(db, 'workouts')).length).toBe(577);
   }, 600_000);

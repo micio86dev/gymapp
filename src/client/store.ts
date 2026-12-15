@@ -5,6 +5,7 @@ import type { ImportPlan } from '../lib/csv';
 import { putLocal, readAll, readOne, ENTITY_STORE, type EntityName, type SyncRecord } from './idb';
 import { t } from './i18n';
 import { backupSchema, ENTITY_SCHEMAS } from '../lib/schemas';
+import { planRestoreRecord } from '../lib/records';
 import { ImportError } from '../lib/csv';
 
 export interface SetRow {
@@ -118,6 +119,18 @@ export async function loadWorkout(db: IDBDatabase, id: string): Promise<WorkoutR
 export async function existingSetKeys(db: IDBDatabase): Promise<Set<string>> {
   const sets = await readAll<SyncRecord & SetRow>(db, 'workoutSets');
   return new Set(sets.map((s) => s.importKey).filter((k): k is string => Boolean(k)));
+}
+
+// Flips a set's completed flag. The new value is decided on the STORED row inside the write queue, so two
+// quick taps cannot both compute the same value from a stale view and leave the set unchanged.
+export function toggleSetDone(db: IDBDatabase, setId: string): Promise<boolean> {
+  return inWriteOrder(async () => {
+    const stored = await readOne<SyncRecord & SetRow>(db, 'workoutSets', setId);
+    if (!stored) return false;
+    const done = !stored.completed;
+    await putLocal(db, 'workoutSet', { ...stored, completed: done, updatedAt: 0 } as SyncRecord);
+    return done;
+  });
 }
 
 // ---------- Routines ----------
@@ -270,32 +283,55 @@ export async function addSet(db: IDBDatabase, workoutId: string, exercise: Exerc
   await addSetLocal(db, workoutId, exercise.id, exercise.sets.at(-1) ?? null);
 }
 
-export async function updateSet(
+// Edits to the device store run one at a time. A read-merge-write is two transactions, so without this
+// queue two quick edits to different fields could each merge onto the same stored state and lose one.
+let pendingWrites: Promise<unknown> = Promise.resolve();
+function inWriteOrder<T>(fn: () => Promise<T>): Promise<T> {
+  const run = pendingWrites.then(fn, fn);
+  pendingWrites = run.catch(() => undefined);
+  return run;
+}
+
+// Merges the patch onto the STORED row, never onto the snapshot the view was drawn from: a stale snapshot
+// would overwrite values typed since it was read (for example reps typed, then the set ticked as done).
+export function updateSet(
   db: IDBDatabase,
   set: SetRow,
   patch: Partial<Pick<SetRow, 'weightKg' | 'reps' | 'assistance' | 'completed' | 'notes'>>,
 ): Promise<void> {
-  await putLocal(db, 'workoutSet', { ...set, ...patch, deletedAt: null, updatedAt: 0 } as SyncRecord);
+  return inWriteOrder(async () => {
+    const stored = await readOne<SyncRecord & SetRow>(db, 'workoutSets', set.id);
+    if (!stored) return;
+    await putLocal(db, 'workoutSet', { ...stored, ...patch, updatedAt: 0 } as SyncRecord);
+  });
 }
 
-export async function deleteSet(db: IDBDatabase, set: SetRow): Promise<void> {
-  await putLocal(db, 'workoutSet', { ...set, deletedAt: Date.now(), updatedAt: 0 } as SyncRecord);
+export function deleteSet(db: IDBDatabase, set: SetRow): Promise<void> {
+  return inWriteOrder(async () => {
+    const stored = await readOne<SyncRecord & SetRow>(db, 'workoutSets', set.id);
+    if (!stored || stored.deletedAt !== null) return;
+    await putLocal(db, 'workoutSet', { ...stored, deletedAt: Date.now(), updatedAt: 0 } as SyncRecord);
+  });
 }
 
-export async function updateWorkout(
+export function updateWorkout(
   db: IDBDatabase,
   workout: WorkoutRow,
   patch: Partial<Pick<WorkoutRow, 'bodyweightKg' | 'notes' | 'elapsedMs' | 'status' | 'endedAt'>>,
 ): Promise<void> {
-  const { exercises: _e, ...row } = workout;
-  void _e;
-  await putLocal(db, 'workout', { ...row, ...patch, deletedAt: null, updatedAt: 0 } as SyncRecord);
+  return inWriteOrder(async () => {
+    const stored = await readOne<SyncRecord & WorkoutRow>(db, 'workouts', workout.id);
+    if (!stored) return;
+    await putLocal(db, 'workout', { ...stored, ...patch, updatedAt: 0 } as SyncRecord);
+  });
 }
 
-export async function deleteWorkout(db: IDBDatabase, workout: WorkoutRow): Promise<void> {
-  const { exercises: _e, ...row } = workout;
-  void _e;
-  await putLocal(db, 'workout', { ...row, deletedAt: Date.now(), updatedAt: 0 } as SyncRecord);
+export function deleteWorkout(db: IDBDatabase, workout: WorkoutRow): Promise<void> {
+  return inWriteOrder(async () => {
+    const stored = await readOne<SyncRecord & WorkoutRow>(db, 'workouts', workout.id);
+    if (!stored || stored.deletedAt !== null) return;
+    await putLocal(db, 'workout', { ...stored, deletedAt: Date.now(), updatedAt: 0 } as SyncRecord);
+  });
 }
 
 // Soft-deletes every finished workout (the history). Each deletion is queued like any other edit,
@@ -311,13 +347,23 @@ export async function deleteAllFinishedWorkouts(db: IDBDatabase): Promise<number
 export interface ImportResult {
   workoutsCreated: number;
   setsAdded: number;
+  // Sets whose key was already stored when the apply ran: reported, never inserted again
+  setsSkipped: number;
 }
 
 // Applies an import plan. Sets whose key already exists were filtered out by planGymDayImport,
 // so re-running the same import adds nothing. Existing workouts with the same key receive new sets.
-export async function applyImport(db: IDBDatabase, plan: ImportPlan): Promise<ImportResult> {
+// Runs in the write queue. Workouts and sets are matched against the STORED rows at write time, so a second
+// apply of the same plan (a double tap, or a sync that landed in between) adds nothing and reports the skips.
+export function applyImport(db: IDBDatabase, plan: ImportPlan): Promise<ImportResult> {
+  return inWriteOrder(() => applyImportNow(db, plan));
+}
+
+async function applyImportNow(db: IDBDatabase, plan: ImportPlan): Promise<ImportResult> {
   // Read once; counters below track positions in memory (no re-reads per row).
   const workouts = await loadWorkouts(db);
+  const knownSetKeys = await existingSetKeys(db);
+  let setsSkipped = 0;
   const byKey = new Map(workouts.filter((w) => w.importKey).map((w) => [w.importKey as string, w]));
   let workoutsCreated = 0;
   let setsAdded = 0;
@@ -349,6 +395,11 @@ export async function applyImport(db: IDBDatabase, plan: ImportPlan): Promise<Im
     let nextExercisePosition = existing?.exercises.length ?? 0;
 
     for (const set of draft.sets) {
+      if (knownSetKeys.has(set.importKey)) {
+        setsSkipped++;
+        continue;
+      }
+      knownSetKeys.add(set.importKey);
       let exerciseId = exerciseIds.get(set.exerciseName);
       if (!exerciseId) {
         exerciseId = newId();
@@ -385,7 +436,7 @@ export async function applyImport(db: IDBDatabase, plan: ImportPlan): Promise<Im
       setsAdded++;
     }
   }
-  return { workoutsCreated, setsAdded };
+  return { workoutsCreated, setsAdded, setsSkipped };
 }
 
 // ---------- Backup ----------
@@ -408,7 +459,13 @@ export interface RestoreResult {
 // Restores a gymapp JSON backup. Each record is validated, then applied only if it is not older than
 // the local copy (last write wins). Applied records are queued so they reach the server.
 export async function restoreJson(db: IDBDatabase, text: string): Promise<RestoreResult> {
-  const parsedBackup = backupSchema.safeParse(JSON.parse(text));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new ImportError('not_backup');
+  }
+  const parsedBackup = backupSchema.safeParse(parsed);
   if (!parsedBackup.success) throw new ImportError('not_backup');
   const backup = parsedBackup.data;
   const map: Array<[string, EntityName]> = [
@@ -428,12 +485,13 @@ export async function restoreJson(db: IDBDatabase, text: string): Promise<Restor
       }
       const record = checked.data as SyncRecord;
       const local = await readOne<SyncRecord>(db, ENTITY_STORE[entity], record.id);
-      if (local && local.updatedAt === record.updatedAt) {
+      const decision = planRestoreRecord(local?.updatedAt, record.updatedAt);
+      if (decision === 'duplicate') {
         // Same version already on the device: nothing to write, nothing to queue.
         result.duplicates++;
         continue;
       }
-      if (local && local.updatedAt > record.updatedAt) {
+      if (decision === 'keptNewer') {
         result.keptNewer++;
         continue;
       }
