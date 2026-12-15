@@ -155,8 +155,9 @@ label input, label select, label textarea { color: var(--text); }
   bottom: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  background: var(--surface);
+  grid-template-columns: repeat(3, 1fr);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(10px);
   border-top: 1px solid var(--surface-2);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -210,3 +211,48 @@ label input, label select, label textarea { color: var(--text); }
 .exercise-head { display: flex; align-items: center; gap: 12px; }
 .exercise-head h3 { margin: 0; }
 .exercise-art { width: 72px; height: 72px; border-radius: 14px; flex: none; }
+
+
+/* ---- Visual pass: dark athletic surfaces, clear focus, 360 px safe ---- */
+.topbar h1 {
+  background: linear-gradient(90deg, #ffffff 0%, #86efac 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  letter-spacing: 0.02em;
+}
+.card {
+  background: linear-gradient(160deg, var(--surface-2) 0%, var(--surface) 70%);
+  border: 1px solid color-mix(in srgb, var(--surface-2) 70%, #ffffff 6%);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+}
+.tabbar a[aria-current='page'] {
+  background: linear-gradient(180deg, rgb(34 197 94 / 0.18), transparent);
+  box-shadow: inset 0 3px 0 var(--accent);
+}
+.btn:active { transform: translateY(1px); filter: brightness(0.95); }
+.btn.secondary:hover, .btn.danger:hover { filter: brightness(1.12); }
+
+/* One clear focus ring for keyboard users, on every control */
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  border-radius: 8px;
+}
+
+/* Inputs and media never push the layout wider than the screen */
+input, select, textarea, img, svg { max-width: 100%; min-width: 0; }
+.stack > *, .row > *, .card > * { min-width: 0; }
+
+@media (max-width: 380px) {
+  body { font-size: 16px; }
+  .summary { gap: 6px; }
+  .chip { padding: 10px 8px; }
+  .chip strong { font-size: 1.25rem; }
+  .exercise-art { width: 56px; height: 56px; }
+  .btn.start { min-height: 60px; font-size: 1rem; }
+  .row.wrap .btn { flex: 1 1 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

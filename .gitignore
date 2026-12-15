@@ -21,3 +21,9 @@ imports/
 .atl/
 .claude/
 .codegraph/
+
+# E2E screenshots
+e2e-out/
+
+# Python caches from the end-to-end test
+__pycache__/

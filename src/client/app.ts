@@ -48,7 +48,11 @@ function renderStatus(el: HTMLElement, s: SyncStatus): void {
 }
 
 // Boots the shell: sync indicator, automatic sync, service worker. Safe to call on every page.
-export async function bootShell(options: { sync?: boolean } = {}): Promise<AppContext> {
+export interface BootOptions {
+  sync?: boolean;
+}
+
+export async function bootShell(options: BootOptions = {}): Promise<AppContext> {
   const app = await getApp();
   translateDom();
   const indicator = document.getElementById('sync-status');
@@ -66,9 +70,16 @@ export async function bootShell(options: { sync?: boolean } = {}): Promise<AppCo
   if (options.sync !== false) startAutoSync(app.engine);
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
-      // Without a service worker the app still works online; offline shell caching is disabled.
-    });
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then(() => navigator.serviceWorker.ready)
+      .then((reg) => {
+        // Signed-in pages ask the worker to cache the app pages now, while the session is valid.
+        if (options.sync !== false) reg.active?.postMessage({ type: 'warm' });
+      })
+      .catch(() => {
+        // Without a service worker the app still works online; offline shell caching is disabled.
+      });
   }
   return app;
 }
