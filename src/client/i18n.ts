@@ -1,7 +1,10 @@
-// Client-side i18n. Two locales ship in v1: English (default) and Italian.
+// Client-side i18n. Three locales ship: English (default), Italian and Spanish.
 // Adding a language = adding a catalog with the same keys; TypeScript flags any missing key.
 
-export const LOCALES = ['en', 'it'] as const;
+import { es } from './catalog-es';
+import { resolveLocale } from '../lib/locale';
+
+export const LOCALES = ['en', 'it', 'es'] as const;
 export type Locale = (typeof LOCALES)[number];
 
 const en = {
@@ -140,6 +143,7 @@ const en = {
   'workout.defaultName': 'Workout',
   'lang.en': 'English',
   'lang.it': 'Italian',
+  'lang.es': 'Spanish',
   'import.warmUp': 'warm-up',
   'import.dropSet': 'drop set',
   'routines.copy': '{name} (copy)',
@@ -301,6 +305,7 @@ const it: Catalog = {
   'workout.defaultName': 'Allenamento',
   'lang.en': 'Inglese',
   'lang.it': 'Italiano',
+  'lang.es': 'Español',
   'import.warmUp': 'riscaldamento',
   'import.dropSet': 'drop set',
   'routines.copy': '{name} (copia)',
@@ -322,19 +327,19 @@ const it: Catalog = {
   'aria.delete': 'elimina',
 };
 
-const catalogs: Record<Locale, Catalog> = { en: en as Catalog, it };
+export const catalogs: Record<Locale, Catalog> = { en: en as Catalog, it, es };
 
 const STORAGE_KEY = 'gymapp.locale';
 
 export function detectLocale(): Locale {
+  let saved: string | null = null;
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'en' || saved === 'it') return saved;
+    saved = localStorage.getItem(STORAGE_KEY);
   } catch {
-    // localStorage unavailable: fall through to the browser language.
+    // localStorage unavailable: the browser language decides.
   }
-  const browser = typeof navigator === 'undefined' ? 'en' : navigator.language.toLowerCase();
-  return browser.startsWith('it') ? 'it' : 'en';
+  const browser = typeof navigator === 'undefined' ? 'en' : navigator.language;
+  return resolveLocale(saved, browser, LOCALES, 'en');
 }
 
 let current: Locale = typeof localStorage === 'undefined' ? 'en' : detectLocale();
