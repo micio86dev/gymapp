@@ -25,6 +25,16 @@ describe('currentStreak', () => {
   it('a streak survives until today if the last workout was yesterday', () => {
     expect(currentStreak([finished(1), finished(2)], NOW)).toBe(2);
   });
+  it('a daylight-saving change does not skip a day in the streak', () => {
+    // Fri, Sat, Sun across the end of March 2026 (the Italian change falls on the Sunday).
+    const dst = [
+      { status: 'finished' as const, startedAt: new Date(2026, 2, 27, 18).getTime(), exercises: [] },
+      { status: 'finished' as const, startedAt: new Date(2026, 2, 28, 18).getTime(), exercises: [] },
+      { status: 'finished' as const, startedAt: new Date(2026, 2, 29, 18).getTime(), exercises: [] },
+    ];
+    expect(currentStreak(dst, new Date(2026, 2, 30, 0, 30).getTime())).toBe(3);
+    expect(currentStreak(dst, new Date(2026, 2, 30, 12).getTime())).toBe(3);
+  });
   it('breaks on a missed day', () => {
     expect(currentStreak([finished(0), finished(2)], NOW)).toBe(1);
   });

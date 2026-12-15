@@ -9,8 +9,6 @@ export interface SummaryWorkout {
   }>;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 // Calendar day key in local time, so a workout at 23:30 counts for that day.
 export function dayKey(ms: number): string {
   const d = new Date(ms);
@@ -19,20 +17,27 @@ export function dayKey(ms: number): string {
 
 // Finished workouts started in the last seven days (today included).
 export function workoutsThisWeek(workouts: readonly SummaryWorkout[], now: number): number {
-  const since = now - 7 * DAY_MS;
+  const since = now - 7 * 24 * 60 * 60 * 1000;
   return workouts.filter((w) => w.status === 'finished' && w.startedAt > since && w.startedAt <= now).length;
 }
 
 // Consecutive days with a finished workout, counting back from today. A streak still alive if the last
 // workout was yesterday (today's session not done yet) keeps its count.
+// Steps back one calendar day. Subtracting 24 h would skip a day across a daylight-saving change.
+// The date is kept at noon so no local-time gap can move it onto the wrong day.
+function previousDay(ms: number): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, 12).getTime();
+}
+
 export function currentStreak(workouts: readonly SummaryWorkout[], now: number): number {
   const days = new Set(workouts.filter((w) => w.status === 'finished').map((w) => dayKey(w.startedAt)));
   let cursor = now;
-  if (!days.has(dayKey(cursor))) cursor -= DAY_MS;
+  if (!days.has(dayKey(cursor))) cursor = previousDay(cursor);
   let streak = 0;
   while (days.has(dayKey(cursor))) {
     streak++;
-    cursor -= DAY_MS;
+    cursor = previousDay(cursor);
   }
   return streak;
 }
