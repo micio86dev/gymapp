@@ -12,47 +12,49 @@ export interface ExerciseArt {
 }
 
 // Compact key -> illustration slug. Synonyms share a drawing; the nearest drawing is used when no exact one exists.
-const SLUG_BY_KEY: Record<string, string> = {
-  pullups: 'pull-ups',
-  pullup: 'pull-ups',
-  trazioni: 'pull-ups',
-  dominadas: 'pull-ups',
-  bandassistedpullups: 'band-assisted-pull-ups',
-  bandassistedpullup: 'band-assisted-pull-ups',
-  trazionicoelastico: 'band-assisted-pull-ups',
-  trazioniconelastico: 'band-assisted-pull-ups',
-  pullupnegatives: 'pull-up-negatives',
-  pullupnegative: 'pull-up-negatives',
-  negativetrazioni: 'pull-up-negatives',
-  declinechestpress: 'decline-chest-press',
-  declinepress: 'decline-chest-press',
-  dumbbellbenchpress: 'dumbbell-bench-press',
-  dumbbellbench: 'dumbbell-bench-press',
-  chestpress: 'chest-press',
-  cablefly: 'cable-fly',
-  cablecrossover: 'cable-fly',
-  pecdeckfly: 'pec-deck-fly',
-  pecdeck: 'pec-deck-fly',
-  reversegriplatpulldown: 'reverse-grip-lat-pulldown',
-  latpulldown: 'reverse-grip-lat-pulldown',
-  cablefrenchpress: 'cable-french-press',
-  frenchpress: 'cable-french-press',
-  cablecurl: 'cable-curl',
-  curl: 'cable-curl',
-  cablepushdown: 'cable-pushdown',
-  pushdown: 'cable-pushdown',
-  adductor: 'adductor',
-  adduttori: 'adductor',
-  legextension: 'leg-extension',
-  seatedlegcurl: 'seated-leg-curl',
-  lyinglegcurl: 'seated-leg-curl',
-  legcurl: 'seated-leg-curl',
-  standingcalfraise: 'standing-calf-raise',
-  calfraise: 'standing-calf-raise',
-  seatedcalfraise: 'seated-calf-raise',
-  plank: 'plank',
-  plancia: 'plank',
-};
+const SLUG_ENTRIES: Array<[string, string]> = [
+  ['pullups', 'pull-ups'],
+  ['pullup', 'pull-ups'],
+  ['trazioni', 'pull-ups'],
+  ['dominadas', 'pull-ups'],
+  ['bandassistedpullups', 'band-assisted-pull-ups'],
+  ['bandassistedpullup', 'band-assisted-pull-ups'],
+  ['trazionicoelastico', 'band-assisted-pull-ups'],
+  ['trazioniconelastico', 'band-assisted-pull-ups'],
+  ['pullupnegatives', 'pull-up-negatives'],
+  ['pullupnegative', 'pull-up-negatives'],
+  ['negativetrazioni', 'pull-up-negatives'],
+  ['declinechestpress', 'decline-chest-press'],
+  ['declinepress', 'decline-chest-press'],
+  ['dumbbellbenchpress', 'dumbbell-bench-press'],
+  ['dumbbellbench', 'dumbbell-bench-press'],
+  ['chestpress', 'chest-press'],
+  ['cablefly', 'cable-fly'],
+  ['cablecrossover', 'cable-fly'],
+  ['pecdeckfly', 'pec-deck-fly'],
+  ['pecdeck', 'pec-deck-fly'],
+  ['reversegriplatpulldown', 'reverse-grip-lat-pulldown'],
+  ['latpulldown', 'reverse-grip-lat-pulldown'],
+  ['cablefrenchpress', 'cable-french-press'],
+  ['frenchpress', 'cable-french-press'],
+  ['cablecurl', 'cable-curl'],
+  ['curl', 'cable-curl'],
+  ['cablepushdown', 'cable-pushdown'],
+  ['pushdown', 'cable-pushdown'],
+  ['adductor', 'adductor'],
+  ['adduttori', 'adductor'],
+  ['legextension', 'leg-extension'],
+  ['seatedlegcurl', 'seated-leg-curl'],
+  ['lyinglegcurl', 'seated-leg-curl'],
+  ['legcurl', 'seated-leg-curl'],
+  ['standingcalfraise', 'standing-calf-raise'],
+  ['calfraise', 'standing-calf-raise'],
+  ['seatedcalfraise', 'seated-calf-raise'],
+  ['plank', 'plank'],
+  ['plancia', 'plank'],
+];
+// A Map, not an object: names such as "constructor" must not hit Object.prototype.
+const SLUG_BY_KEY = new Map<string, string>(SLUG_ENTRIES);
 
 // Keyword -> muscle group, checked in this order: the first group with a matching word wins.
 // Shoulders and arms come before chest and back so "Shoulder press" and "Triceps pushdown" are not read as chest.
@@ -82,7 +84,7 @@ export function groupFor(name: string): MuscleGroup {
 }
 
 export function artFor(name: string): ExerciseArt {
-  const slug = SLUG_BY_KEY[compactName(name)];
+  const slug = SLUG_BY_KEY.get(compactName(name));
   if (slug) return { src: `/exercises/${slug}.svg`, group: groupFor(name), exact: true };
   const group = groupFor(name);
   return { src: `/exercises/group-${group}.svg`, group, exact: false };
@@ -90,7 +92,7 @@ export function artFor(name: string): ExerciseArt {
 
 // Every drawing the mapping can return. The test checks each one exists in public/exercises.
 export const ILLUSTRATION_FILES: readonly string[] = [
-  ...new Set(Object.values(SLUG_BY_KEY).map((s) => `${s}.svg`)),
+  ...new Set([...SLUG_BY_KEY.values()].map((s) => `${s}.svg`)),
   'group-chest.svg',
   'group-back.svg',
   'group-shoulders.svg',

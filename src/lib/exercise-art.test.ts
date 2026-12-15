@@ -22,6 +22,13 @@ describe('artFor', () => {
   it('an unrecognised name with no clear group gets the general fallback', () => {
     expect(artFor('Mystery move')).toEqual({ src: '/exercises/group-general.svg', group: 'general', exact: false });
   });
+  it('names that match Object.prototype keys get the fallback, not a function as a source', () => {
+    for (const name of ['Constructor', 'toString', 'hasOwnProperty']) {
+      const art = artFor(name);
+      expect(art.exact, name).toBe(false);
+      expect(typeof art.src, name).toBe('string');
+    }
+  });
   it('group keywords choose the fallback', () => {
     expect(groupFor('Cable curl variant')).toBe('arms');
     expect(groupFor('Incline press')).toBe('chest');
