@@ -9,6 +9,7 @@ import {
   type WorkoutRecord,
   type WorkoutExerciseRecord,
   type WorkoutSetRecord,
+  uuidSchema,
 } from '../lib/schemas';
 import { tombstone, writeRecord } from './sync';
 import { exerciseProgression, type HistorySet, type ExerciseProgression } from '../lib/progression';
@@ -87,6 +88,14 @@ function writeRoutineExercises(db: Db, routineId: string, exercises: ExerciseInp
     .from(t.routineExercises)
     .where(and(eq(t.routineExercises.routineId, routineId), isNull(t.routineExercises.deletedAt)))
     .all();
+  // An exercise id that belongs to another routine is refused: saving it would move that exercise here.
+  for (const e of exercises) {
+    if (!e.id) continue;
+    // The API validates bodies with Zod already; the repo checks the id again before it reaches the database.
+    if (!uuidSchema.safeParse(e.id).success) throw new ApiError(400, 'invalid exercise id');
+    const owner = db.select({ routineId: t.routineExercises.routineId }).from(t.routineExercises).where(eq(t.routineExercises.id, e.id)).get();
+    if (owner && owner.routineId !== routineId) throw new ApiError(400, 'exercise id belongs to another routine');
+  }
   const keep = new Set(exercises.map((e) => e.id).filter(Boolean) as string[]);
   for (const old of existing) {
     if (!keep.has(old.id)) softDelete(db, 'routineExercise', old.id);

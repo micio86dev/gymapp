@@ -45,3 +45,14 @@ describe('retiring routines other than Day 1, Day 2 and Day 3', () => {
     for (const banned of ['squat', 'leg press', 'row', 't-bar']) expect(all).not.toContain(banned);
   });
 });
+
+describe('routine exercise ids', () => {
+  it('a routine cannot take over an exercise that belongs to another routine', () => {
+    const db = fresh();
+    const a = createRoutine(db, { name: 'A', exercises: [{ name: 'Pull-ups', targetSets: 3, targetReps: '1' }] });
+    const exerciseId = a.exercises[0].id;
+    expect(() => createRoutine(db, { name: 'B', exercises: [{ id: exerciseId, name: 'Stolen' }] })).toThrow();
+    // A still owns its exercise, unchanged.
+    expect(listRoutines(db).find((r) => r.name === 'A')!.exercises).toEqual([expect.objectContaining({ id: exerciseId, name: 'Pull-ups' })]);
+  });
+});
