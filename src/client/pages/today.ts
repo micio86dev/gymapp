@@ -5,6 +5,7 @@ import { loadRoutines, loadWorkouts, startWorkout, type RoutineRow, type Workout
 import { getActiveWorkoutId, saveClock, setActiveWorkoutId } from '../timers-store';
 import { workoutClockStart } from '../../lib/timers';
 import { t } from '../i18n';
+import { toast } from '../dom';
 
 export async function mountToday(): Promise<void> {
   const { db, engine } = await getApp();
@@ -62,11 +63,16 @@ export async function mountToday(): Promise<void> {
     // Audio and notification permission must be requested from a user gesture.
     unlockAudio();
     void requestNotifications();
-    const id = await startWorkout(db, routine);
-    await saveClock(db, id, workoutClockStart(Date.now()));
-    await setActiveWorkoutId(db, id);
-    void engine.sync();
-    window.location.href = `/workout?id=${encodeURIComponent(id)}`;
+    try {
+      const id = await startWorkout(db, routine);
+      await saveClock(db, id, workoutClockStart(Date.now()));
+      await setActiveWorkoutId(db, id);
+      void engine.sync();
+      window.location.href = `/workout?id=${encodeURIComponent(id)}`;
+    } catch {
+      // A failed start must never be silent: the user sees why nothing opened.
+      toast(t('error.couldNotStart'));
+    }
   }
 
   await render();

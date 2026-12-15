@@ -52,6 +52,7 @@ const en = {
   'alert.restFinished': 'Rest finished',
   'alert.restBody': 'Start your next set.',
   'error.couldNotSave': 'Could not save this change.',
+  'error.couldNotStart': 'Could not start this workout. Your data is safe; try again.',
   'error.invalidValue': 'That value is not allowed here.',
   'error.generic': 'Something went wrong',
   'date.locale': 'en-GB',
@@ -84,6 +85,10 @@ const en = {
   'history.sets': 'Sets',
   'history.workouts': 'Workouts',
   'history.empty': 'No finished workouts yet.',
+  'history.deleteAll': 'Delete all history',
+  'history.deleteAllConfirm': 'Delete all {count} finished workouts? This removes them from every device after sync.',
+  'history.deleteAllConfirmButton': 'Yes, delete everything',
+  'history.cancel': 'Cancel',
   'data.chooseFile': 'Choose a file',
   'data.backupDetected': 'This is a gymapp backup. Restoring it replaces the matching records on this device.',
   'data.restore': 'Restore backup',
@@ -205,6 +210,7 @@ const it: Catalog = {
   'alert.restFinished': 'Recupero terminato',
   'alert.restBody': 'Inizia la serie successiva.',
   'error.couldNotSave': 'Impossibile salvare questa modifica.',
+  'error.couldNotStart': 'Impossibile avviare questo allenamento. I dati sono al sicuro; riprova.',
   'error.invalidValue': 'Questo valore non è consentito qui.',
   'error.generic': 'Qualcosa è andato storto',
   'date.locale': 'it-IT',
@@ -237,6 +243,10 @@ const it: Catalog = {
   'history.sets': 'Serie',
   'history.workouts': 'Allenamenti',
   'history.empty': 'Nessun allenamento concluso.',
+  'history.deleteAll': 'Elimina tutto lo storico',
+  'history.deleteAllConfirm': 'Eliminare tutti i {count} allenamenti conclusi? Verranno rimossi da ogni dispositivo dopo la sincronizzazione.',
+  'history.deleteAllConfirmButton': 'Sì, elimina tutto',
+  'history.cancel': 'Annulla',
   'data.chooseFile': 'Scegli un file',
   'data.backupDetected': 'È un backup di gymapp. Ripristinarlo sostituisce i record corrispondenti su questo dispositivo.',
   'data.restore': 'Ripristina backup',
@@ -341,7 +351,8 @@ export function setLocale(locale: Locale): void {
 // Translates a key, replacing {placeholders} with values.
 export function t(key: MessageKey, vars: Record<string, string | number> = {}): string {
   let text: string = catalogs[current][key] ?? en[key];
-  for (const [name, value] of Object.entries(vars)) text = text.replace(`{${name}}`, String(value));
+  // split/join replaces every occurrence and never treats '$' in a value as a replacement pattern.
+  for (const [name, value] of Object.entries(vars)) text = text.split(`{${name}}`).join(String(value));
   return text;
 }
 

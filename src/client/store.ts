@@ -298,6 +298,14 @@ export async function deleteWorkout(db: IDBDatabase, workout: WorkoutRow): Promi
   await putLocal(db, 'workout', { ...row, deletedAt: Date.now(), updatedAt: 0 } as SyncRecord);
 }
 
+// Soft-deletes every finished workout (the history). Each deletion is queued like any other edit,
+// so the server and the other devices remove them too. Returns how many were deleted.
+export async function deleteAllFinishedWorkouts(db: IDBDatabase): Promise<number> {
+  const finished = (await loadWorkouts(db)).filter((w) => w.status === 'finished');
+  for (const workout of finished) await deleteWorkout(db, workout);
+  return finished.length;
+}
+
 // ---------- CSV import ----------
 
 export interface ImportResult {

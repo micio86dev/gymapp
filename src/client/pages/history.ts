@@ -1,7 +1,7 @@
 import { getApp } from '../app';
 import { h, byId, formatKg, svgEl } from '../dom';
 import { t, formatDate } from '../i18n';
-import { loadWorkouts, type WorkoutRow } from '../store';
+import { deleteAllFinishedWorkouts, loadWorkouts, type WorkoutRow } from '../store';
 import { exerciseProgression, historySetsFromWorkouts } from '../../lib/progression';
 import { chartSeries, type ChartPoint, chartGeometry } from '../../lib/chart';
 import { formatDuration } from '../../lib/timers';
@@ -121,5 +121,54 @@ export async function mountHistory(): Promise<void> {
         )),
   );
 
+  root.append(deleteAllControl(finished.length));
   if (names.length > 0) paint(names[0]);
+
+  // Destructive: the red button only opens a confirmation; nothing is deleted until the user confirms.
+  function deleteAllControl(count: number): HTMLElement {
+    const box = h('div', { class: 'stack' });
+    const showButton = (): void => {
+      box.replaceChildren(
+        h(
+          'button',
+          {
+            class: 'btn danger block',
+            type: 'button',
+            disabled: count === 0,
+            onclick: showConfirm,
+          },
+          t('history.deleteAll'),
+        ),
+      );
+    };
+    const showConfirm = (): void => {
+      box.replaceChildren(
+        h(
+          'section',
+          { class: 'card', role: 'alertdialog', 'aria-labelledby': 'delete-all-msg' },
+          h('p', { id: 'delete-all-msg' }, t('history.deleteAllConfirm', { count })),
+          h(
+            'div',
+            { class: 'row wrap' },
+            h(
+              'button',
+              {
+                class: 'btn danger',
+                type: 'button',
+                onclick: async () => {
+                  await deleteAllFinishedWorkouts(db);
+                  void engine.sync({ force: true });
+                  location.reload();
+                },
+              },
+              t('history.deleteAllConfirmButton'),
+            ),
+            h('button', { class: 'btn secondary', type: 'button', onclick: showButton }, t('history.cancel')),
+          ),
+        ),
+      );
+    };
+    showButton();
+    return box;
+  }
 }

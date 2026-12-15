@@ -1,4 +1,5 @@
 import { ENTITY_SCHEMAS } from '../lib/schemas';
+import { makeSequence, withNullDefaults } from '../lib/records';
 
 // IndexedDB layer: the device's local source of truth during workouts.
 // Every local write updates the record and enqueues it in the outbox in ONE transaction,
@@ -15,7 +16,6 @@ export const ENTITY_STORE: Record<EntityName, string> = {
 };
 
 export const DATA_STORES = Object.values(ENTITY_STORE);
-const ALL_STORES = [...DATA_STORES, 'outbox', 'meta'];
 
 // Thrown when a local write fails the shared schema. The UI shows a translated message, never `issues`.
 export class ValidationError extends Error {
@@ -39,9 +39,15 @@ export interface OutboxEntry {
   record: SyncRecord;
 }
 
+// Records the server refused. They keep their local data and wait for the user to retry or discard them.
+export interface DeadLetter extends OutboxEntry {
+  error: string;
+  failedAt: number;
+}
+
 export function openAppDb(name = 'gymapp'): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(name, 1);
+    const req = indexedDB.open(name, 2);
     req.onupgradeneeded = () => {
       const db = req.result;
       for (const store of DATA_STORES) {
@@ -49,6 +55,7 @@ export function openAppDb(name = 'gymapp'): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('outbox')) db.createObjectStore('outbox', { keyPath: 'key' });
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('deadLetters')) db.createObjectStore('deadLetters', { keyPath: 'key' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -104,16 +111,12 @@ export function readOne<T>(db: IDBDatabase, store: string, key: string): Promise
   return runTx(db, [store], 'readonly', (tx) => req(tx.objectStore(store).get(key) as IDBRequest<T | undefined>));
 }
 
-let seqCounter = 0;
-function nextSeq(): number {
-  seqCounter = (seqCounter + 1) % 1000;
-  return Date.now() * 1000 + seqCounter;
-}
+const nextSeq = makeSequence();
 
 // Writes the record locally and enqueues it, atomically. `updatedAt` is stamped here.
 // The record is validated against the shared schema first: invalid data never reaches the device store.
 export function putLocal(db: IDBDatabase, entity: EntityName, record: SyncRecord, now: number = Date.now()): Promise<SyncRecord> {
-  const parsed = ENTITY_SCHEMAS[entity].safeParse({ ...record, updatedAt: now });
+  const parsed = ENTITY_SCHEMAS[entity].safeParse({ ...withNullDefaults(record), updatedAt: now });
   if (!parsed.success) {
     return Promise.reject(
       new ValidationError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`)),
@@ -129,7 +132,13 @@ export function putLocal(db: IDBDatabase, entity: EntityName, record: SyncRecord
 }
 
 // Applies a record received from the server with the same last-write-wins rule as the server.
-export function applyRemote(db: IDBDatabase, entity: EntityName, record: SyncRecord): Promise<'applied' | 'ignored'> {
+export function applyRemote(db: IDBDatabase, entity: EntityName, input: SyncRecord): Promise<'applied' | 'ignored'> {
+  // Validated here too: this function is the device's write boundary for server data.
+  const parsed = ENTITY_SCHEMAS[entity].safeParse(input);
+  if (!parsed.success) {
+    return Promise.reject(new ValidationError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`)));
+  }
+  const record = parsed.data as SyncRecord;
   return runTx(db, [ENTITY_STORE[entity]], 'readwrite', (tx) => {
     const store = tx.objectStore(ENTITY_STORE[entity]);
     return req(store.get(record.id) as IDBRequest<SyncRecord | undefined>).then((local) => {
@@ -160,6 +169,58 @@ export function ackOutbox(db: IDBDatabase, sent: Array<{ key: string; seq: numbe
         if (current && current.seq === s.seq) store.delete(s.key);
       };
     }
+  });
+}
+
+export function deadLetterCount(db: IDBDatabase): Promise<number> {
+  return runTx(db, ['deadLetters'], 'readonly', (tx) => req(tx.objectStore('deadLetters').count()));
+}
+
+export function readDeadLetters(db: IDBDatabase): Promise<DeadLetter[]> {
+  return readAll<DeadLetter>(db, 'deadLetters');
+}
+
+// Moves refused entries out of the outbox so they stop blocking the queue. Only an entry that has not
+// been edited since it was sent moves; a newer local edit stays queued.
+export function moveToDeadLetters(
+  db: IDBDatabase,
+  refused: Array<{ entry: OutboxEntry; error: string }>,
+  failedAt: number = Date.now(),
+): Promise<void> {
+  return runTx(db, ['outbox', 'deadLetters'], 'readwrite', (tx) => {
+    const outbox = tx.objectStore('outbox');
+    const dead = tx.objectStore('deadLetters');
+    for (const { entry, error } of refused) {
+      outbox.get(entry.key).onsuccess = (ev) => {
+        const current = (ev.target as IDBRequest<OutboxEntry | undefined>).result;
+        if (!current || current.seq !== entry.seq) return;
+        outbox.delete(entry.key);
+        dead.put({ ...entry, error, failedAt } satisfies DeadLetter);
+      };
+    }
+  });
+}
+
+// Sends a refused entry back to the queue with a fresh sequence number (the user asked for a retry).
+export function retryDeadLetters(db: IDBDatabase): Promise<void> {
+  return runTx(db, ['outbox', 'deadLetters'], 'readwrite', (tx) => {
+    const dead = tx.objectStore('deadLetters');
+    const outbox = tx.objectStore('outbox');
+    dead.getAll().onsuccess = (ev) => {
+      for (const d of (ev.target as IDBRequest<DeadLetter[]>).result) {
+        const { error: _e, failedAt: _f, ...entry } = d;
+        void _e;
+        void _f;
+        outbox.put({ ...entry, seq: nextSeq() });
+        dead.delete(d.key);
+      }
+    };
+  });
+}
+
+export function discardDeadLetters(db: IDBDatabase): Promise<void> {
+  return runTx(db, ['deadLetters'], 'readwrite', (tx) => {
+    tx.objectStore('deadLetters').clear();
   });
 }
 
