@@ -10,6 +10,7 @@ import { ValidationError } from '../idb';
 import { alertRestFinished, loadAlertPrefs, requestNotifications, saveAlertPrefs, unlockAudio } from '../alerts';
 import { restMsForSet, routineRestSecondsFor } from '../../lib/rest';
 import { previousSummary, setsRepsLabel } from '../../lib/workout-assist';
+import { deleteStep } from '../../lib/home-actions';
 import {
   addExercise,
   addSet,
@@ -210,7 +211,7 @@ export async function mountWorkout(): Promise<void> {
       h('div', { class: 'row' }, newExerciseInput, h('button', { class: 'btn', type: 'button', onclick: addEx }, t('workout.add'))),
     ),
     h('section', { class: 'card' }, h('label', {}, t('workout.notes'), notes)),
-    h('section', { class: 'card' }, h('button', { class: 'btn danger block', type: 'button', onclick: removeWorkout }, t('workout.delete'))),
+    h('section', { class: 'card' }, h('button', { class: 'btn danger block', type: 'button', onclick: (e: Event) => armDelete(e.currentTarget as HTMLButtonElement) }, t('workout.delete'))),
   );
 
   // ---- Actions ----
@@ -248,7 +249,14 @@ export async function mountWorkout(): Promise<void> {
     const lines: HTMLElement[] = [];
     if (target) {
       lines.push(
-        h('p', { class: 'muted target' }, t('workout.target', { target: targetText ?? '—', rest: target.restSeconds ?? '—' })),
+        h(
+          'p',
+          { class: 'muted target' },
+          t('workout.target', {
+            target: targetText ?? t('workout.noValue'),
+            rest: target.restSeconds ?? t('workout.noValue'),
+          }),
+        ),
       );
     }
     const note = ex.notes ?? target?.notes ?? null;
@@ -431,22 +439,40 @@ export async function mountWorkout(): Promise<void> {
   async function finish(): Promise<void> {
     if (!isActive) return;
     const now = Date.now();
-    clock = workoutClockFinish(clock, now);
-    await saveClock(db, id!, clock);
+    // The clock is stored only after the workout itself is saved: a failed save leaves both still active.
+    const finishedClock = workoutClockFinish(clock, now);
     try {
       await updateWorkout(db, workout!, {
         status: 'finished',
         endedAt: now,
-        elapsedMs: workoutElapsedMs(clock, now),
+        elapsedMs: workoutElapsedMs(finishedClock, now),
       });
     } catch (err) {
       // Not saved: the workout stays active so the user can retry, instead of leaving it half closed.
       toast(err instanceof ValidationError ? t('error.invalidValue') : t('error.couldNotSave'));
       return;
     }
+    clock = finishedClock;
+    await saveClock(db, id!, clock);
     await setActiveWorkoutId(db, null);
     void engine.sync();
     window.location.href = '/';
+  }
+
+  // Deleting is two taps: the first asks for confirmation on the button, and it re-arms itself after a few seconds.
+  let disarmTimer: number | undefined;
+  function armDelete(button: HTMLButtonElement): void {
+    if (deleteStep(button.dataset.armed === 'yes') === 'arm') {
+      button.dataset.armed = 'yes';
+      button.textContent = t('workout.deleteConfirm');
+      window.clearTimeout(disarmTimer);
+      disarmTimer = window.setTimeout(() => {
+        button.dataset.armed = 'no';
+        button.textContent = t('workout.delete');
+      }, 4000);
+      return;
+    }
+    void removeWorkout();
   }
 
   async function removeWorkout(): Promise<void> {

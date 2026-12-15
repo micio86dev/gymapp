@@ -3,7 +3,12 @@ import Layout from '../layouts/Layout.astro';
 ---
 
 <Layout titleKey="page.routines">
-  <section id="today" class="stack"></section>
+  <!-- Placeholders until the data loads: no empty flash before the first paint. -->
+  <section id="today" class="stack" aria-busy="true">
+    <div class="skeleton summary-skeleton"></div>
+    <div class="skeleton card-skeleton"></div>
+    <div class="skeleton card-skeleton"></div>
+  </section>
 </Layout>
 
 <script>

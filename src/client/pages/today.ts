@@ -14,8 +14,20 @@ import {
 import { getActiveWorkoutId, saveClock, setActiveWorkoutId } from '../timers-store';
 import { workoutClockStart } from '../../lib/timers';
 import { currentStreak, pullUpBest, workoutsThisWeek } from '../../lib/summary';
+import {
+  askDelete,
+  cancelDelete,
+  deleted,
+  initialHomeActions,
+  starting,
+  startFailed,
+  undone,
+  type HomeActionState,
+} from '../../lib/home-actions';
 import { t } from '../i18n';
 import { toast } from '../dom';
+
+const FREE_WORKOUT = '__free__';
 
 export async function mountToday(): Promise<void> {
   const { db, engine } = await getApp();
@@ -23,9 +35,8 @@ export async function mountToday(): Promise<void> {
 
   // Until the first load finishes, show placeholders: never a blank screen or a false "no routines".
   let loaded = false;
-  // Routine delete is two steps: the routine asks for confirmation first, and the last delete can be undone.
-  let confirmingId: string | null = null;
-  let undoId: string | null = null;
+  // Confirm-then-undo for routine delete, and progress for starts. The rules live in lib/home-actions.
+  let home: HomeActionState = initialHomeActions;
 
   async function render(): Promise<void> {
     if (!loaded) root.replaceChildren(skeleton());
@@ -38,7 +49,7 @@ export async function mountToday(): Promise<void> {
     root.append(summaryCard(workouts, now));
     if (active) root.append(activeCard(active));
 
-    if (undoId !== null) {
+    if (home.undoId !== null) {
       root.append(
         h(
           'section',
@@ -113,8 +124,8 @@ export async function mountToday(): Promise<void> {
       ),
       h(
         'button',
-        { class: 'btn start block', type: 'button', disabled: blocked, onclick: () => start(routine) },
-        t('today.start'),
+        { class: 'btn start block', type: 'button', disabled: blocked || home.startingId !== null, onclick: () => start(routine) },
+        home.startingId === routine.id ? t('today.starting') : t('today.start'),
       ),
       h(
         'a',
@@ -126,7 +137,7 @@ export async function mountToday(): Promise<void> {
   }
 
   function routineActions(routine: RoutineRow): HTMLElement {
-    if (confirmingId === routine.id) {
+    if (home.confirmingId === routine.id) {
       return h(
         'div',
         { class: 'stack' },
@@ -137,7 +148,7 @@ export async function mountToday(): Promise<void> {
           h('button', { class: 'btn danger', type: 'button', onclick: () => removeRoutine(routine) }, t('routines.deleteYes')),
           h(
             'button',
-            { class: 'btn secondary', type: 'button', onclick: () => { confirmingId = null; void render(); } },
+            { class: 'btn secondary', type: 'button', onclick: () => { home = cancelDelete(home); void render(); } },
             t('routines.cancel'),
           ),
         ),
@@ -149,7 +160,7 @@ export async function mountToday(): Promise<void> {
       h('button', { class: 'btn secondary', type: 'button', onclick: () => copyRoutine(routine) }, t('routines.duplicate')),
       h(
         'button',
-        { class: 'btn danger', type: 'button', onclick: () => { confirmingId = routine.id; void render(); } },
+        { class: 'btn danger', type: 'button', onclick: () => { home = askDelete(home, routine.id); void render(); } },
         t('routines.delete'),
       ),
     );
@@ -173,21 +184,20 @@ export async function mountToday(): Promise<void> {
       toast(t('error.couldNotSave'));
       return;
     }
-    confirmingId = null;
-    undoId = routine.id;
+    home = deleted(home, routine.id);
     void engine.sync();
     await render();
   }
 
   async function undoDelete(): Promise<void> {
-    if (undoId === null) return;
+    if (home.undoId === null) return;
     try {
-      await restoreRoutine(db, undoId);
+      await restoreRoutine(db, home.undoId);
     } catch {
       toast(t('error.couldNotSave'));
       return;
     }
-    undoId = null;
+    home = undone(home);
     void engine.sync();
     await render();
   }
@@ -196,6 +206,9 @@ export async function mountToday(): Promise<void> {
     // Audio and notification permission must be requested from a user gesture.
     unlockAudio();
     void requestNotifications();
+    // Immediate feedback: the pressed button reads "Starting…" until the workout opens.
+    home = starting(home, routine?.id ?? FREE_WORKOUT);
+    await render();
     try {
       const id = await startWorkout(db, routine);
       await saveClock(db, id, workoutClockStart(Date.now()));
@@ -204,6 +217,8 @@ export async function mountToday(): Promise<void> {
       window.location.href = `/workout?id=${encodeURIComponent(id)}`;
     } catch {
       // A failed start must never be silent: the user sees why nothing opened.
+      home = startFailed(home);
+      await render();
       toast(t('error.couldNotStart'));
     }
   }
