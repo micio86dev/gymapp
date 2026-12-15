@@ -84,7 +84,9 @@ export async function alertRestFinished(prefs: AlertPrefs = loadAlertPrefs()): P
   if (channels.notification) {
     try {
       const reg = await navigator.serviceWorker?.ready;
-      await reg?.showNotification(t('alert.restFinished'), {
+      // No service worker means no notification: treated as a failure so the device fallback below runs.
+      if (!reg) throw new Error('no service worker');
+      await reg.showNotification(t('alert.restFinished'), {
         body: t('alert.restBody'),
         tag: 'rest-timer',
         vibrate: channels.vibrateInNotification ? [400, 200, 400, 200, 400] : [],
@@ -92,7 +94,14 @@ export async function alertRestFinished(prefs: AlertPrefs = loadAlertPrefs()): P
         icon: '/icon.svg',
       } as NotificationOptions);
     } catch {
-      // Notification failed: sound/vibration already attempted.
+      // The notification carried the vibration and failed, so the device vibrates instead, if the user wants it.
+      if (channels.vibrateInNotification) {
+        try {
+          navigator.vibrate?.([400, 200, 400, 200, 400]);
+        } catch {
+          // Not supported: ignore.
+        }
+      }
     }
   }
 }
