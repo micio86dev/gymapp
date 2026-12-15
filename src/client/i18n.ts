@@ -122,6 +122,14 @@ const en = {
   'home.streak': 'Day streak',
   'home.pullUpBest': 'Best unassisted',
   'home.pullUpWeighted': 'Best with weight or assistance',
+  'report.summary': 'Exercise names: {spellings} spellings, {exercises} exercises.',
+  'report.groups': 'Near-duplicate groups: {count}.',
+  'report.groupTitle': '{label}  (key {key})',
+  'report.spelling': '  - "{name}": {sets} sets',
+  'cli.usage': 'Usage: npm run report:exercises -- <path/to/gymapp.db>',
+  'cli.noFile': 'No database file at {path}',
+  'cli.badDb': 'The database does not have the expected exercise tables, or a row is malformed.',
+  'report.footer': 'No data was changed. Names are matched by key in the history and records, so nothing needs merging to read them together.',
   'home.loading': 'Loading',
   'home.pullUpNone': '—',
   'tokens.title': 'API tokens (Muse)',
@@ -348,6 +356,14 @@ const it: Catalog = {
   'home.streak': 'Serie di giorni',
   'home.pullUpBest': 'Miglior trazione senza assistenza',
   'home.pullUpWeighted': 'Miglior trazione con peso o assistenza',
+  'report.summary': 'Nomi esercizio: {spellings} varianti, {exercises} esercizi.',
+  'report.groups': 'Gruppi quasi duplicati: {count}.',
+  'report.groupTitle': '{label}  (chiave {key})',
+  'report.spelling': '  - "{name}": {sets} serie',
+  'cli.usage': 'Uso: npm run report:exercises -- <percorso/gymapp.db>',
+  'cli.noFile': 'Nessun file database in {path}',
+  'cli.badDb': 'Il database non ha le tabelle degli esercizi attese, oppure una riga non è valida.',
+  'report.footer': 'Nessun dato è stato modificato. I nomi si confrontano per chiave nello storico e nei record, quindi non serve unirli per leggerli insieme.',
   'home.loading': 'Caricamento',
   'home.pullUpNone': '—',
   'tokens.title': 'Token API (Muse)',
@@ -487,12 +503,17 @@ export function setLocale(locale: Locale): void {
   translateDom();
 }
 
-// Translates a key, replacing {placeholders} with values.
-export function t(key: MessageKey, vars: Record<string, string | number> = {}): string {
-  let text: string = catalogs[current][key] ?? en[key];
+// Translates a key in a given locale, replacing {placeholders} with values. Pure: usable from Node scripts too.
+export function translateIn(locale: Locale, key: MessageKey, vars: Record<string, string | number> = {}): string {
+  let text: string = catalogs[locale][key] ?? en[key];
   // split/join replaces every occurrence and never treats '$' in a value as a replacement pattern.
   for (const [name, value] of Object.entries(vars)) text = text.split(`{${name}}`).join(String(value));
   return text;
+}
+
+// Translates a key in the current locale.
+export function t(key: MessageKey, vars: Record<string, string | number> = {}): string {
+  return translateIn(current, key, vars);
 }
 
 // Translates every element carrying data-i18n="key" (text) or data-i18n-attr="attr:key" (attribute).

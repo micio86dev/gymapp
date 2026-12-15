@@ -94,6 +94,15 @@ function stripSync<T extends object>(row: T): T {
   return rest as T;
 }
 
+// Every exercise name the user has used, from routines and workouts (live records only). Used for suggestions.
+export async function loadExerciseNames(db: IDBDatabase): Promise<string[]> {
+  const [routines, workouts] = await Promise.all([loadRoutines(db), loadWorkouts(db)]);
+  return [
+    ...routines.flatMap((r) => r.exercises.map((e) => e.name)),
+    ...workouts.flatMap((w) => w.exercises.map((e) => e.name)),
+  ];
+}
+
 export async function loadWorkouts(db: IDBDatabase): Promise<WorkoutRow[]> {
   const [workouts, exercises, sets] = await Promise.all([
     readAll<SyncRecord & WorkoutRow>(db, 'workouts'),

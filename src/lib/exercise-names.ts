@@ -8,6 +8,10 @@ const ALIASES: Readonly<Record<string, string>> = {
   // Chin-ups, negatives and assisted variants keep their own keys on purpose.
   trazioniallasbarrapullup: 'pullup',
   trazioniallasbarra: 'pullup',
+  // "Band pull up" is the band-assisted pull-up (same exercise, band recorded on the set).
+  bandpullup: 'bandassistedpullup',
+  // "Chin up" and "Chin ups" are the reverse-grip pull-up, the name used in the real history.
+  chinup: 'trazioniallasbarrapresainversachinup',
 };
 
 export function exerciseKey(name: string): string {
@@ -44,6 +48,18 @@ export function exerciseGroups(names: readonly string[]): ExerciseGroup[] {
     return { key, label, names: [...entry.names].sort() };
   });
   return groups.sort((a, b) => a.label.localeCompare(b.label));
+}
+
+// Canonical spellings to suggest while the user types an exercise name. Matches on the key, so "Pike pushup",
+// "pike push-up" and "Pike" all find the same group. Empty for a query with no letters or digits, and capped at `limit`.
+export function exerciseSuggestions(query: string, knownNames: readonly string[], limit = 6): string[] {
+  if (!/[a-z0-9]/i.test(query)) return [];
+  const wanted = exerciseKey(query);
+  if (wanted === '') return [];
+  return exerciseGroups(knownNames)
+    .filter((g) => g.key.includes(wanted))
+    .slice(0, limit)
+    .map((g) => g.label);
 }
 
 // A name the user is about to add that is a near duplicate of a name already in the history: the spelling used most
@@ -87,16 +103,19 @@ function setsOf(group: ExerciseGroup, setsBySpelling: Map<string, number>): numb
   return group.names.reduce((sum, name) => sum + (setsBySpelling.get(name) ?? 0), 0);
 }
 
-// The report as lines of text, for the command line. Pure, so the output is tested.
-export function formatDuplicateReport(report: DuplicateReport): string[] {
+// Translates a catalog key with {placeholders}. The caller supplies it, so this module stays free of UI code.
+export type Translate = (key: string, vars?: Record<string, string | number>) => string;
+
+// The report as lines of text, for the command line. Pure, so the output is tested. Text comes from the catalog via `tr`.
+export function formatDuplicateReport(report: DuplicateReport, tr: Translate): string[] {
   const lines = [
-    `Exercise names: ${report.spellingCount} spellings, ${report.exerciseCount} exercises.`,
-    `Near-duplicate groups: ${report.groups.length}.`,
+    tr('report.summary', { spellings: report.spellingCount, exercises: report.exerciseCount }),
+    tr('report.groups', { count: report.groups.length }),
   ];
   for (const g of report.groups) {
-    lines.push('', `${g.label}  (key ${g.key})`);
-    for (const name of g.names) lines.push(`  - "${name}": ${report.setsBySpelling.get(name) ?? 0} sets`);
+    lines.push('', tr('report.groupTitle', { label: g.label, key: g.key }));
+    for (const name of g.names) lines.push(tr('report.spelling', { name, sets: report.setsBySpelling.get(name) ?? 0 }));
   }
-  lines.push('', 'No data was changed. Names are matched by key in the history and records, so nothing needs merging to read them together.');
+  lines.push('', tr('report.footer'));
   return lines;
 }

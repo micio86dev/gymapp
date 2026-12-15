@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { duplicateReport, exerciseGroups, exerciseKey, formatDuplicateReport, nearDuplicateOf } from './exercise-names';
+import { duplicateReport, exerciseGroups, exerciseKey, exerciseSuggestions, formatDuplicateReport, nearDuplicateOf, type Translate } from './exercise-names';
+import { translateIn, type MessageKey } from '../client/i18n';
+
+// The English catalog, as the report sees it in the command line.
+const englishText: Translate = (key, vars) => translateIn('en', key as MessageKey, vars);
 
 describe('exerciseKey', () => {
   it('treats case, spaces, hyphens and plural -ups as the same exercise', () => {
@@ -124,6 +128,7 @@ describe('formatDuplicateReport', () => {
         { name: 'Plank', sets: 45 },
         { name: 'Plank hold', sets: 3 },
       ]),
+      englishText,
     );
     expect(lines[0]).toBe('Exercise names: 2 spellings, 1 exercises.');
     expect(lines[1]).toBe('Near-duplicate groups: 1.');
@@ -133,8 +138,47 @@ describe('formatDuplicateReport', () => {
   });
 
   it('prints no group lines when nothing is duplicated', () => {
-    const lines = formatDuplicateReport(duplicateReport([{ name: 'Pull-ups', sets: 4 }]));
+    const lines = formatDuplicateReport(duplicateReport([{ name: 'Pull-ups', sets: 4 }]), englishText);
     expect(lines[1]).toBe('Near-duplicate groups: 0.');
     expect(lines.some((l) => l.startsWith('  - '))).toBe(false);
+  });
+});
+
+describe('pull-up synonyms and suggestions (issue 2)', () => {
+  it('maps the band pull-up synonym to the band-assisted name', () => {
+    expect(exerciseKey('Band pull up')).toBe(exerciseKey('Band-assisted pull-ups'));
+  });
+
+  it('maps the chin-up synonyms to the chin-ups name, not to Pull-ups', () => {
+    expect(exerciseKey('Chin up')).toBe(exerciseKey('Trazioni alla sbarra presa inversa (Chin ups)'));
+    expect(exerciseKey('Chin up')).not.toBe(exerciseKey('Pull-ups'));
+  });
+
+  it('keeps Australian, chin-up holds, negatives and feet-assisted names separate', () => {
+    const pull = exerciseKey('Pull-ups');
+    expect(exerciseKey('Australian pull ups')).not.toBe(pull);
+    expect(exerciseKey('Chin up hold')).not.toBe(exerciseKey('Chin up'));
+    expect(exerciseKey('Pull Up Hold')).not.toBe(pull);
+    expect(exerciseKey('Feet-assisted pull-ups')).not.toBe(pull);
+    expect(exerciseKey('Pull-up negatives')).not.toBe(pull);
+  });
+
+  it('suggests the canonical spelling for a near-spelled name', () => {
+    expect(exerciseSuggestions('Pike pushup', ['Pike push up', 'Pike pushup', 'Pike pushup', 'Plank'])).toEqual(['Pike pushup']);
+  });
+
+  it('suggests an existing exercise for a partial name', () => {
+    expect(exerciseSuggestions('pull', ['Pull-ups', 'Plank'])).toEqual(['Pull-ups']);
+  });
+
+  it('suggests nothing for an empty or punctuation-only query, and nothing for an unknown name', () => {
+    expect(exerciseSuggestions('', ['Plank'])).toEqual([]);
+    expect(exerciseSuggestions(' - ', ['Plank'])).toEqual([]);
+    expect(exerciseSuggestions('zzz', ['Plank'])).toEqual([]);
+  });
+
+  it('honours the limit', () => {
+    const names = ['Push up A', 'Push up B', 'Push up C'];
+    expect(exerciseSuggestions('push', names, 2)).toHaveLength(2);
   });
 });
