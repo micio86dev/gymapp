@@ -3,7 +3,7 @@ import { h, byId, toast } from '../dom';
 import { t } from '../i18n';
 import { exerciseThumb } from '../exercise-thumb';
 import { parseSetCount } from '../../lib/numbers';
-import { exerciseSuggestions, nearDuplicateOf } from '../../lib/exercise-names';
+import { exerciseSuggestions, resolveTypedName } from '../../lib/exercise-names';
 import { duplicateItem, moveItem, parseBand, parseRestSeconds, parseSuggestedWeight, parseTargetSets } from '../../lib/routine-drafts';
 import { ValidationError } from '../idb';
 import {
@@ -30,7 +30,7 @@ export async function mountRoutines(): Promise<void> {
       root.replaceChildren(h('p', { class: 'muted' }, t('workout.notFound')));
       return;
     }
-    renderEditor(routine, await loadExerciseNames(db));
+    renderEditor(routine);
   } else {
     await renderList();
     engine.subscribe((s) => {
@@ -87,7 +87,7 @@ export async function mountRoutines(): Promise<void> {
     await renderList();
   }
 
-  function renderEditor(routine: RoutineRow | undefined, knownNames: string[]): void {
+  function renderEditor(routine: RoutineRow | undefined): void {
     const drafts: ExerciseDraft[] = routine
       ? routine.exercises.map((e) => ({ id: e.id, name: e.name, targetSets: e.targetSets, targetReps: e.targetReps, notes: e.notes, restSeconds: e.restSeconds, suggestedWeightKg: e.suggestedWeightKg, band: e.band }))
       : [];
@@ -96,12 +96,19 @@ export async function mountRoutines(): Promise<void> {
     const newName = h('input', { type: 'text', placeholder: t('routines.exerciseName'), 'aria-label': t('routines.exerciseName') }) as HTMLInputElement;
     const newSets = h('input', { type: 'text', inputmode: 'numeric', placeholder: t('routines.sets'), 'aria-label': t('routines.sets') }) as HTMLInputElement;
     const newReps = h('input', { type: 'text', placeholder: t('routines.reps'), 'aria-label': t('routines.reps') }) as HTMLInputElement;
-    // Suggestions come from names already used (routines and history). They refresh as the user types.
+    // Suggestions come from names already used (routines and history). Read at each keystroke, not at page load,
+    // because a fresh device fills its local data only after the first sync.
     const suggestions = h('datalist', { id: 'exercise-suggestions' });
     newName.setAttribute('list', 'exercise-suggestions');
     newName.setAttribute('autocomplete', 'off');
-    newName.addEventListener('input', () => {
-      suggestions.replaceChildren(...exerciseSuggestions(newName.value, knownNames).map((n) => h('option', { value: n })));
+    newName.addEventListener('input', async () => {
+      try {
+        const known = await loadExerciseNames(db);
+        suggestions.replaceChildren(...exerciseSuggestions(newName.value, known).map((n) => h('option', { value: n })));
+      } catch {
+        // Suggestions are a convenience: when the local read fails, the list is simply empty.
+        suggestions.replaceChildren();
+      }
     });
 
     function paint(): void {
@@ -232,12 +239,18 @@ export async function mountRoutines(): Promise<void> {
           {
             class: 'btn secondary block',
             type: 'button',
-            onclick: () => {
+            onclick: async () => {
               const typed = newName.value.trim();
               if (!typed) return;
               // A near duplicate of a name already in use is added under that spelling, and the user is told so.
-              const near = nearDuplicateOf(typed, knownNames);
-              const name = near ?? typed;
+              let resolved: { name: string; near: string | null };
+              try {
+                resolved = resolveTypedName(typed, await loadExerciseNames(db));
+              } catch {
+                toast(t('error.couldNotSave'));
+                return;
+              }
+              const { name, near } = resolved;
               if (near) toast(t('workout.useExisting', { name: near }));
               const sets = parseSetCount(newSets.value);
               drafts.push({ name, targetSets: sets, targetReps: newReps.value.trim() || null, notes: null, restSeconds: null, suggestedWeightKg: null, band: null });

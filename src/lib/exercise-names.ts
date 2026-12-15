@@ -72,6 +72,13 @@ export function nearDuplicateOf(name: string, knownNames: readonly string[]): st
   return group ? group.label : null;
 }
 
+// The name a typed exercise is saved under: the known spelling of a near duplicate, or the typed name. `near` is set
+// when the known spelling replaced the typed one, so the user can be told.
+export function resolveTypedName(typed: string, knownNames: readonly string[]): { name: string; near: string | null } {
+  const near = nearDuplicateOf(typed, knownNames);
+  return { name: near ?? typed, near };
+}
+
 export interface SpellingCount {
   name: string;
   sets: number;

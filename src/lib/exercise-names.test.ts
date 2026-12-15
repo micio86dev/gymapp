@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { duplicateReport, exerciseGroups, exerciseKey, exerciseSuggestions, formatDuplicateReport, nearDuplicateOf, type Translate } from './exercise-names';
+import { duplicateReport, exerciseGroups, exerciseKey, exerciseSuggestions, formatDuplicateReport, nearDuplicateOf, resolveTypedName, type Translate } from './exercise-names';
 import { translateIn, type MessageKey } from '../client/i18n';
 
 // The English catalog, as the report sees it in the command line.
@@ -180,5 +180,22 @@ describe('pull-up synonyms and suggestions (issue 2)', () => {
   it('honours the limit', () => {
     const names = ['Push up A', 'Push up B', 'Push up C'];
     expect(exerciseSuggestions('push', names, 2)).toHaveLength(2);
+  });
+});
+
+describe('resolveTypedName', () => {
+  it('keeps a name that is new to the history', () => {
+    expect(resolveTypedName('Dragon flag', ['Plank'])).toEqual({ name: 'Dragon flag', near: null });
+  });
+
+  it('uses the known spelling for a near duplicate and reports it', () => {
+    expect(resolveTypedName('Pike push up', ['Pike pushup', 'Pike pushup', 'Plank'])).toEqual({
+      name: 'Pike pushup',
+      near: 'Pike pushup',
+    });
+  });
+
+  it('keeps an exact known spelling as typed, with no notice', () => {
+    expect(resolveTypedName('Plank', ['Plank'])).toEqual({ name: 'Plank', near: null });
   });
 });

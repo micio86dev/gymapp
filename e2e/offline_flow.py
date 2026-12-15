@@ -53,7 +53,8 @@ with sync_playwright() as p:
     check('sign in', True)
 
     page.goto('/')
-    expect(page.get_by_role('button', name=START)).to_have_count(3, timeout=30000)
+    # The seed creates five routines: Day 1, Day 2, Day 3, Casa 1 and Casa 2.
+    expect(page.get_by_role('button', name=START)).to_have_count(5, timeout=30000)
     synced(page)
     check('home lists the routines after the first sync', True)
     page.screenshot(path=str(OUT / 'routines-home-360.png'), full_page=True)
