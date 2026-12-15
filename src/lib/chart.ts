@@ -42,6 +42,43 @@ export function chartExtent(values: ChartPoint[]): { minX: number; maxX: number;
   };
 }
 
+// Chart box in SVG units: a left gutter for the value labels and a bottom row for the dates.
+export interface ChartLayout {
+  width: number;
+  height: number;
+  pad: number;
+  gutter: number;
+  dateRow: number;
+}
+
+// Height of the plotted area, above the date row.
+export function chartPlotHeight(layout: ChartLayout): number {
+  return layout.height - layout.dateRow;
+}
+
+export interface AxisLabel {
+  text: string;
+  x: number;
+  y: number;
+  anchor: 'start' | 'end' | null;
+}
+
+// Axis labels: the value range sits in the gutter, the first and last session dates along the bottom row.
+// Value labels are placed beside the plot's padded top and bottom edges, so they never cover a point.
+// Empty for an empty series.
+export function chartAxisLabels(values: ChartPoint[], layout: ChartLayout, formatDate: (ms: number) => string): AxisLabel[] {
+  const extent = chartExtent(values);
+  if (!extent) return [];
+  const { width, height, pad, gutter } = layout;
+  const plotHeight = chartPlotHeight(layout);
+  return [
+    { text: String(roundOne(extent.maxY)), x: 0, y: pad + 4, anchor: null },
+    { text: String(roundOne(extent.minY)), x: 0, y: plotHeight - pad + 4, anchor: null },
+    { text: formatDate(extent.minX), x: gutter, y: height - 1, anchor: 'start' },
+    { text: formatDate(extent.maxX), x: width - pad, y: height - 1, anchor: 'end' },
+  ];
+}
+
 // Series shown on the history chart: estimated 1RM when the exercise has weighted sessions, otherwise reps.
 export function chartSeries(
   sessions: Array<{ date: number; bestEstimated1RMKg: number | null; topSetReps: number | null }>,

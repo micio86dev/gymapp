@@ -6,6 +6,7 @@ import {
   metricBest,
   metricPoints,
   metricTrend,
+  parseMetric,
   sessionHistory,
   type HistorySet,
 } from './progression';
@@ -145,5 +146,17 @@ describe('progression metrics (each one traceable to its listed sets)', () => {
   it('points are oldest first and carry the date range of the sessions', () => {
     const points = metricPoints(sets, 'Leg press', 'maxWeight');
     expect(points.map((p) => p.date)).toEqual([OCT2, OCT9]);
+  });
+});
+
+describe('parseMetric', () => {
+  it('returns the metric named by a select value', () => {
+    expect(parseMetric('maxReps')).toBe('maxReps');
+    expect(parseMetric('estimated1RM')).toBe('estimated1RM');
+  });
+
+  it('returns null for a value that is not a known metric', () => {
+    expect(parseMetric('bodyweight')).toBeNull();
+    expect(parseMetric('')).toBeNull();
   });
 });

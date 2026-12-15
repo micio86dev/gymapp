@@ -177,6 +177,14 @@ export function historySetsFromWorkouts(workouts: WorkoutLike[]): HistorySet[] {
 
 export type ProgressionMetric = 'maxWeight' | 'estimated1RM' | 'sessionVolume' | 'maxReps';
 
+// The metrics offered on the history screen, in display order.
+export const PROGRESSION_METRICS: readonly ProgressionMetric[] = ['estimated1RM', 'maxWeight', 'sessionVolume', 'maxReps'];
+
+// The metric named by a select value, or null when the value is not one of the known metrics.
+export function parseMetric(value: string): ProgressionMetric | null {
+  return PROGRESSION_METRICS.find((metric) => metric === value) ?? null;
+}
+
 export interface MetricPoint {
   workoutId: string;
   date: number;

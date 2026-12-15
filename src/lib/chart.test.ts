@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { chartExtent, chartGeometry, chartSeries, roundOne } from './chart';
+import { chartAxisLabels, chartExtent, chartGeometry, chartPlotHeight, chartSeries, roundOne, type ChartLayout } from './chart';
+
+const layout: ChartLayout = { width: 320, height: 150, pad: 12, gutter: 30, dateRow: 18 };
 
 describe('roundOne', () => {
   it('rounds to one decimal place', () => {
@@ -48,5 +50,41 @@ describe('chartExtent', () => {
 
   it('is null for an empty series', () => {
     expect(chartExtent([])).toBeNull();
+  });
+});
+
+describe('chartPlotHeight', () => {
+  it('leaves the date row below the plotted area', () => {
+    expect(chartPlotHeight(layout)).toBe(132);
+  });
+});
+
+describe('chartAxisLabels', () => {
+  const formatDate = (ms: number) => `d${ms}`;
+
+  it('is empty for an empty series', () => {
+    expect(chartAxisLabels([], layout, formatDate)).toEqual([]);
+  });
+
+  it('puts the value range in the gutter and the dates along the bottom row', () => {
+    const labels = chartAxisLabels([{ x: 0, y: 0 }, { x: 10, y: 10 }], layout, formatDate);
+    expect(labels).toEqual([
+      { text: '10', x: 0, y: 16, anchor: null },
+      { text: '0', x: 0, y: 124, anchor: null },
+      { text: 'd0', x: 30, y: 149, anchor: 'start' },
+      { text: 'd10', x: 308, y: 149, anchor: 'end' },
+    ]);
+  });
+
+  it('keeps value labels left of the plot and points inside the padded plot box', () => {
+    const values = [{ x: 0, y: 3 }, { x: 5, y: 9 }, { x: 10, y: 1 }];
+    const labels = chartAxisLabels(values, layout, formatDate);
+    const plotHeight = chartPlotHeight(layout);
+    const points = chartGeometry(values, layout.width - layout.gutter, plotHeight, layout.pad).points;
+    for (const label of labels.slice(0, 2)) expect(label.x).toBeLessThan(layout.gutter);
+    for (const p of points) {
+      expect(p.cy).toBeGreaterThanOrEqual(layout.pad);
+      expect(p.cy).toBeLessThanOrEqual(plotHeight - layout.pad);
+    }
   });
 });

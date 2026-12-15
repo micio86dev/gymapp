@@ -9,37 +9,40 @@ import {
   metricTrend,
   type HistorySet,
   type MetricPoint,
+  PROGRESSION_METRICS,
+  parseMetric,
   type ProgressionMetric,
 } from '../../lib/progression';
-import { chartExtent, chartGeometry, roundOne, type ChartPoint } from '../../lib/chart';
+import { chartAxisLabels, chartGeometry, chartPlotHeight, roundOne, type ChartLayout, type ChartPoint } from '../../lib/chart';
 import { formatDuration } from '../../lib/timers';
 import { exerciseGroups } from '../../lib/exercise-names';
 
 // Metrics offered on the screen. Each one is defined in lib/progression and labelled with its unit and date range.
-const METRICS: readonly ProgressionMetric[] = ['estimated1RM', 'maxWeight', 'sessionVolume', 'maxReps'];
+const METRICS = PROGRESSION_METRICS;
 
-// Simple line chart as inline SVG: one point per session. The geometry comes from lib/chart.
+// Turns a select value back into a metric. An unknown value falls back to the first metric, never to a cast.
+const metricFrom = (value: string): ProgressionMetric => parseMetric(value) ?? METRICS[0];
+
+// Chart box in SVG units. Label positions and the plot box are computed in lib/chart, so they stay unit-tested.
+const CHART_LAYOUT: ChartLayout = { width: 320, height: 150, pad: 12, gutter: 30, dateRow: 18 };
+const AXIS_FONT_SIZE = 12; // Larger than the default 10: the chart scales down on phones.
+
+// Simple line chart as inline SVG: one point per session.
 function chart(points: ChartPoint[]): SVGElement {
-  const width = 320;
-  const height = 140;
-  const pad = 12;
-  const geometry = chartGeometry(points, width, height, pad);
+  const { width, height, pad, gutter } = CHART_LAYOUT;
+  const geometry = chartGeometry(points, width - gutter, chartPlotHeight(CHART_LAYOUT), pad);
   const svg = svgEl('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': t('history.chartLabel'), class: 'chart' });
   if (geometry.points.length === 0) return svg;
-  svg.append(svgEl('polyline', { points: geometry.polyline, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5 }));
-  for (const p of geometry.points) svg.append(svgEl('circle', { cx: p.cx, cy: p.cy, r: 3.5, fill: 'var(--accent)' }));
-  // Axis labels: the value range on the left and the first and last session dates along the bottom.
-  const extent = chartExtent(points);
-  if (extent) {
-    const label = (attrs: Record<string, string | number>, text: string): void => {
-      const el = svgEl('text', { class: 'axis-label', 'font-size': 10, ...attrs });
-      el.textContent = text;
-      svg.append(el);
-    };
-    label({ x: 2, y: pad + 4 }, String(roundOne(extent.maxY)));
-    label({ x: 2, y: height - pad }, String(roundOne(extent.minY)));
-    label({ x: pad, y: height - 1, 'text-anchor': 'start' }, formatDate(extent.minX));
-    label({ x: width - pad, y: height - 1, 'text-anchor': 'end' }, formatDate(extent.maxX));
+  const plot = svgEl('g', { transform: `translate(${gutter} 0)` });
+  plot.append(svgEl('polyline', { points: geometry.polyline, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5 }));
+  for (const p of geometry.points) plot.append(svgEl('circle', { cx: p.cx, cy: p.cy, r: 3.5, fill: 'var(--accent)' }));
+  svg.append(plot);
+  for (const label of chartAxisLabels(points, CHART_LAYOUT, formatDate)) {
+    const attrs: Record<string, string | number> = { class: 'axis-label', 'font-size': AXIS_FONT_SIZE, x: label.x, y: label.y };
+    if (label.anchor) attrs['text-anchor'] = label.anchor;
+    const el = svgEl('text', attrs);
+    el.textContent = label.text;
+    svg.append(el);
   }
   return svg;
 }
@@ -104,7 +107,7 @@ export async function mountHistory(): Promise<void> {
         { class: 'card' },
         h('span', { class: 'label' }, t(`history.metric.${metric}`)),
         h('strong', { class: 'big' }, best ? t('history.bestValue', { value: valueText(metric, best) }) : t('history.noData')),
-        best ? h('span', { class: 'muted' }, `${formatDate(best.date)}${t('common.separator')}${best.basis.map(setText).join(', ')}`) : null,
+        best ? h('span', { class: 'muted' }, `${formatDate(best.date)}${t('common.separator')}${best.basis.map(setText).join(t('common.separator'))}`) : null,
         h('span', { class: 'muted' }, t(`history.def.${metric}`)),
         first && last
           ? h('span', { class: 'muted' }, t('history.range', { from: formatDate(first.date), to: formatDate(last.date), count: points.length }))
@@ -140,7 +143,7 @@ export async function mountHistory(): Promise<void> {
             'tbody',
             {},
             [...points].reverse().map((p) =>
-              h('tr', {}, h('td', {}, formatDate(p.date)), h('td', {}, valueText(metric, p)), h('td', {}, p.basis.map(setText).join(', '))),
+              h('tr', {}, h('td', {}, formatDate(p.date)), h('td', {}, valueText(metric, p)), h('td', {}, p.basis.map(setText).join(t('common.separator')))),
             ),
           ),
         ),
@@ -150,9 +153,9 @@ export async function mountHistory(): Promise<void> {
 
   select.addEventListener('change', () => {
     metricSelect.value = defaultMetric(select.value);
-    paint(select.value, metricSelect.value as ProgressionMetric);
+    paint(select.value, metricFrom(metricSelect.value));
   });
-  metricSelect.addEventListener('change', () => paint(select.value, metricSelect.value as ProgressionMetric));
+  metricSelect.addEventListener('change', () => paint(select.value, metricFrom(metricSelect.value)));
   root.replaceChildren(
     h(
       'section',
@@ -181,7 +184,7 @@ export async function mountHistory(): Promise<void> {
   root.append(deleteAllControl(finished.length));
   if (groups.length > 0) {
     metricSelect.value = defaultMetric(groups[0].label);
-    paint(groups[0].label, metricSelect.value as ProgressionMetric);
+    paint(groups[0].label, metricFrom(metricSelect.value));
   }
 
   // Destructive: the red button only opens a confirmation; nothing is deleted until the user confirms.
