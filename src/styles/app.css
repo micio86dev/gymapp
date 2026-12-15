@@ -199,3 +199,9 @@ label input, label select, label textarea { color: var(--text); }
 .card-skeleton { height: 150px; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* Rest timer dial: progress ring around the countdown */
+.rest-dial { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.rest-ring { width: 64px; height: 64px; transform: rotate(-90deg); flex: none; }
+.rest-ring circle { transition: stroke-dashoffset 0.25s linear; }
+@media (prefers-reduced-motion: reduce) { .rest-ring circle { transition: none; } }

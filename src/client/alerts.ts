@@ -8,6 +8,25 @@
 //   from timestamps and the alert fires then (see timers-store.ts).
 
 import { t } from './i18n';
+import { alertChannels, DEFAULT_ALERT_PREFS, parseAlertPrefs, type AlertPrefs, type NotificationPermissionState } from '../lib/alert-prefs';
+
+const PREFS_KEY = 'gymapp.alerts';
+
+export function loadAlertPrefs(): AlertPrefs {
+  try {
+    return parseAlertPrefs(JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null'));
+  } catch {
+    return { ...DEFAULT_ALERT_PREFS };
+  }
+}
+
+export function saveAlertPrefs(prefs: AlertPrefs): void {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Not persisted: the choice lasts for this page only.
+  }
+}
 
 let audio: AudioContext | null = null;
 
@@ -48,20 +67,27 @@ function tone(): void {
   }
 }
 
-export async function alertRestFinished(): Promise<void> {
-  tone();
-  try {
-    navigator.vibrate?.([400, 200, 400, 200, 400]);
-  } catch {
-    // Not supported: ignore.
+function permissionState(): NotificationPermissionState {
+  return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
+}
+
+export async function alertRestFinished(prefs: AlertPrefs = loadAlertPrefs()): Promise<void> {
+  const channels = alertChannels(prefs, permissionState());
+  if (channels.tone) tone();
+  if (channels.vibrate) {
+    try {
+      navigator.vibrate?.([400, 200, 400, 200, 400]);
+    } catch {
+      // Not supported: ignore.
+    }
   }
-  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+  if (channels.notification) {
     try {
       const reg = await navigator.serviceWorker?.ready;
       await reg?.showNotification(t('alert.restFinished'), {
         body: t('alert.restBody'),
         tag: 'rest-timer',
-        vibrate: [400, 200, 400, 200, 400],
+        vibrate: prefs.vibrate ? [400, 200, 400, 200, 400] : [],
         renotify: true,
         icon: '/icon.svg',
       } as NotificationOptions);

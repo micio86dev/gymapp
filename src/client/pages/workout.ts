@@ -1,9 +1,11 @@
 import { getApp } from '../app';
-import { h, byId, toast } from '../dom';
+import { h, byId, toast, svgEl } from '../dom';
+import { keepScreenOnDuringWorkout } from '../wake-lock';
+import { restProgress, togglePref, type AlertPrefs } from '../../lib/alert-prefs';
 import { t } from '../i18n';
 import { clampRestSeconds, parseNumber } from '../../lib/numbers';
 import { ValidationError } from '../idb';
-import { alertRestFinished, requestNotifications, unlockAudio } from '../alerts';
+import { alertRestFinished, loadAlertPrefs, requestNotifications, saveAlertPrefs, unlockAudio } from '../alerts';
 import {
   addExercise,
   addSet,
@@ -77,6 +79,45 @@ export async function mountWorkout(): Promise<void> {
   const clockBtn = h('button', { class: 'btn secondary', type: 'button', onclick: toggleClock });
   const finishBtn = h('button', { class: 'btn danger', type: 'button', onclick: finish }, t('workout.finish'));
   const restEl = h('strong', { class: 'big-time rest-time' }, formatDuration(rest.durationMs));
+  // Progress ring around the rest countdown: the arc shrinks as the rest runs out.
+  const RING_R = 52;
+  const RING_C = 2 * Math.PI * RING_R;
+  const ringArc = svgEl('circle', {
+    cx: 60,
+    cy: 60,
+    r: RING_R,
+    fill: 'none',
+    stroke: 'var(--accent)',
+    'stroke-width': 8,
+    'stroke-linecap': 'round',
+    'stroke-dasharray': RING_C,
+    'stroke-dashoffset': 0,
+  });
+  const ring = svgEl(
+    'svg',
+    { viewBox: '0 0 120 120', class: 'rest-ring', 'aria-hidden': 'true' },
+    svgEl('circle', { cx: 60, cy: 60, r: RING_R, fill: 'none', stroke: 'var(--surface-2)', 'stroke-width': 8 }),
+    ringArc,
+  );
+  // Alert preferences: sound and vibration are chosen separately and remembered on this device.
+  let alertPrefs: AlertPrefs = loadAlertPrefs();
+  const prefToggle = (key: keyof AlertPrefs, label: 'workout.sound' | 'workout.vibration'): HTMLButtonElement => {
+    const btn = h(
+      'button',
+      {
+        class: 'btn secondary',
+        type: 'button',
+        onclick: () => {
+          alertPrefs = togglePref(alertPrefs, key);
+          saveAlertPrefs(alertPrefs);
+          btn.setAttribute('aria-pressed', String(alertPrefs[key]));
+        },
+      },
+      t(label),
+    ) as HTMLButtonElement;
+    btn.setAttribute('aria-pressed', String(alertPrefs[key]));
+    return btn;
+  };
   const restPrimary = h('button', { class: 'btn', type: 'button', onclick: restToggle });
   const restReset_ = h('button', { class: 'btn secondary', type: 'button', onclick: restResetClick }, t('workout.reset'));
   const restPlus = h('button', { class: 'btn secondary', type: 'button', onclick: restPlusClick }, t('workout.plus30'));
@@ -111,8 +152,9 @@ export async function mountWorkout(): Promise<void> {
       h('div', { class: 'row between' }, h('span', { class: 'label' }, t('workout.time')), clockEl),
       h('div', { class: 'row' }, clockBtn, finishBtn),
       h('hr'),
-      h('div', { class: 'row between' }, h('span', { class: 'label' }, t('workout.rest')), restEl),
+      h('div', { class: 'row between' }, h('span', { class: 'label' }, t('workout.rest')), h('div', { class: 'rest-dial' }, ring, restEl)),
       h('div', { class: 'row wrap' }, restPrimary, restPlus, restReset_),
+      h('div', { class: 'row wrap' }, prefToggle('sound', 'workout.sound'), prefToggle('vibrate', 'workout.vibration')),
       h(
         'label',
         { class: 'inline' },
@@ -214,7 +256,7 @@ export async function mountWorkout(): Promise<void> {
     const weight = h('input', {
       type: 'text',
       inputmode: 'decimal',
-      'aria-label': `${t('aria.set', { exercise: ex.name, n: index + 1 })} · ${t('aria.weight')}`,
+      'aria-label': `${t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.weight') })}`,
       value: s.weightKg ?? '',
       // Saved while typing: a refresh mid-set keeps every digit. No re-render, so focus stays put.
       oninput: (e: Event) => editSet(s, { weightKg: parseNumber((e.target as HTMLInputElement).value) }),
@@ -222,14 +264,14 @@ export async function mountWorkout(): Promise<void> {
     const reps = h('input', {
       type: 'text',
       inputmode: 'numeric',
-      'aria-label': `${t('aria.set', { exercise: ex.name, n: index + 1 })} · ${t('aria.reps')}`,
+      'aria-label': `${t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.reps') })}`,
       value: s.reps ?? '',
       oninput: (e: Event) => editSet(s, { reps: parseNumber((e.target as HTMLInputElement).value) }),
     }) as HTMLInputElement;
     const band = h('input', {
       type: 'text',
       placeholder: t('workout.bandPlaceholder'),
-      'aria-label': `${t('aria.set', { exercise: ex.name, n: index + 1 })} · ${t('aria.band')}`,
+      'aria-label': `${t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.band') })}`,
       value: s.assistance ?? '',
       oninput: (e: Event) => {
         const v = (e.target as HTMLInputElement).value.trim();
@@ -242,7 +284,7 @@ export async function mountWorkout(): Promise<void> {
         class: `check ${s.completed ? 'on' : ''}`,
         type: 'button',
         'aria-pressed': s.completed ? 'true' : 'false',
-        'aria-label': `${t('aria.set', { exercise: ex.name, n: index + 1 })} · ${t('aria.done')}`,
+        'aria-label': `${t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.done') })}`,
         onclick: () => completeSet(s),
       },
       s.completed ? '✓' : '',
@@ -252,7 +294,7 @@ export async function mountWorkout(): Promise<void> {
       {
         class: 'icon danger',
         type: 'button',
-        'aria-label': `${t('aria.delete')} · ${t('aria.set', { exercise: ex.name, n: index + 1 })}`,
+        'aria-label': `${t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.delete') })}`,
         onclick: () => mutate(async () => {
           await deleteSet(db, s);
           await reload();
@@ -358,7 +400,9 @@ export async function mountWorkout(): Promise<void> {
       void saveRest(db, rest);
       void alertRestFinished();
     }
-    restEl.textContent = formatDuration(restRemainingMs(rest, now));
+    const remaining = restRemainingMs(rest, now);
+    restEl.textContent = formatDuration(remaining);
+    ringArc.setAttribute('stroke-dashoffset', String(RING_C * (1 - restProgress(remaining, rest.durationMs + rest.extraMs))));
     restPrimary.textContent =
       rest.status === 'running' ? t('workout.pause') : rest.status === 'paused' ? t('workout.resume') : t('workout.startRest');
     restPlus.disabled = false;
@@ -378,6 +422,7 @@ export async function mountWorkout(): Promise<void> {
     tick();
   }
 
+  if (isActive) keepScreenOnDuringWorkout();
   renderExercises();
   tick();
   const interval = window.setInterval(tick, 250);
