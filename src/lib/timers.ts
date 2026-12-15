@@ -148,3 +148,18 @@ export function formatDuration(ms: number): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
+
+// Rebuilds the workout clock on a device that has no stored clock (a workout synced from another device).
+// Whether it was running there is device-local and unknown, so an active workout restores PAUSED at its
+// stored elapsed time: no unverified time is added, and the user resumes explicitly.
+export function workoutClockRestore(w: {
+  status: 'active' | 'finished';
+  startedAt: number;
+  elapsedMs: number;
+  endedAt: number | null;
+}): WorkoutClock {
+  if (w.status === 'finished') {
+    return { status: 'finished', startedAt: w.startedAt, segmentStartedAt: null, accumulatedMs: w.elapsedMs, endedAt: w.endedAt };
+  }
+  return { status: 'paused', startedAt: w.startedAt, segmentStartedAt: null, accumulatedMs: w.elapsedMs, endedAt: null };
+}

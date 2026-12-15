@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeSequence, withNullDefaults } from './records';
+import { makeSequence, planRestoreRecord, withNullDefaults } from './records';
 
 describe('withNullDefaults', () => {
   it('turns missing optional fields into null and keeps real values', () => {
@@ -36,5 +36,20 @@ describe('makeSequence', () => {
     const early = next();
     now = 101;
     expect(next()).toBeGreaterThan(early);
+  });
+});
+
+describe('planRestoreRecord', () => {
+  it('applies a record the device does not have', () => {
+    expect(planRestoreRecord(undefined, 5)).toBe('apply');
+  });
+  it('counts the same version as a duplicate', () => {
+    expect(planRestoreRecord(5, 5)).toBe('duplicate');
+  });
+  it('keeps a newer local copy', () => {
+    expect(planRestoreRecord(9, 5)).toBe('keptNewer');
+  });
+  it('applies an older local copy', () => {
+    expect(planRestoreRecord(1, 5)).toBe('apply');
   });
 });

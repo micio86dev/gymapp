@@ -16,3 +16,14 @@ export function makeSequence(clock: () => number = () => Date.now()): () => numb
     return last;
   };
 }
+
+// Backup restore rule (last write wins): a record already on the device at the same version is a duplicate,
+// a newer local copy is kept, anything else is applied.
+export type RestoreDecision = 'duplicate' | 'keptNewer' | 'apply';
+
+export function planRestoreRecord(localUpdatedAt: number | undefined, incomingUpdatedAt: number): RestoreDecision {
+  if (localUpdatedAt === undefined) return 'apply';
+  if (localUpdatedAt === incomingUpdatedAt) return 'duplicate';
+  if (localUpdatedAt > incomingUpdatedAt) return 'keptNewer';
+  return 'apply';
+}
