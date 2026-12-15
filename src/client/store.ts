@@ -213,6 +213,15 @@ export async function deleteRoutine(db: IDBDatabase, id: string): Promise<void> 
   await putLocal(db, 'routine', { ...routine, deletedAt: Date.now(), updatedAt: 0 } as SyncRecord);
 }
 
+// Undo for a routine delete. Its exercises were never removed, so restoring the routine brings them back too.
+export async function restoreRoutine(db: IDBDatabase, id: string): Promise<void> {
+  const routine = (await readAll<SyncRecord & { name: string; notes: string | null }>(db, 'routines')).find(
+    (r) => r.id === id,
+  );
+  if (!routine) return;
+  await putLocal(db, 'routine', { ...routine, deletedAt: null, updatedAt: 0 } as SyncRecord);
+}
+
 // ---------- Workouts ----------
 
 export async function startWorkout(db: IDBDatabase, routine: RoutineRow | null): Promise<string> {

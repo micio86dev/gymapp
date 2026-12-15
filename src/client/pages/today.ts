@@ -1,7 +1,16 @@
 import { getApp } from '../app';
 import { h, byId } from '../dom';
 import { unlockAudio, requestNotifications } from '../alerts';
-import { loadRoutines, loadWorkouts, startWorkout, type RoutineRow, type WorkoutRow } from '../store';
+import {
+  deleteRoutine,
+  duplicateRoutine,
+  loadRoutines,
+  loadWorkouts,
+  restoreRoutine,
+  startWorkout,
+  type RoutineRow,
+  type WorkoutRow,
+} from '../store';
 import { getActiveWorkoutId, saveClock, setActiveWorkoutId } from '../timers-store';
 import { workoutClockStart } from '../../lib/timers';
 import { currentStreak, pullUpBest, workoutsThisWeek } from '../../lib/summary';
@@ -14,6 +23,9 @@ export async function mountToday(): Promise<void> {
 
   // Until the first load finishes, show placeholders: never a blank screen or a false "no routines".
   let loaded = false;
+  // Routine delete is two steps: the routine asks for confirmation first, and the last delete can be undone.
+  let confirmingId: string | null = null;
+  let undoId: string | null = null;
 
   async function render(): Promise<void> {
     if (!loaded) root.replaceChildren(skeleton());
@@ -26,7 +38,18 @@ export async function mountToday(): Promise<void> {
     root.append(summaryCard(workouts, now));
     if (active) root.append(activeCard(active));
 
+    if (undoId !== null) {
+      root.append(
+        h(
+          'section',
+          { class: 'card', role: 'status' },
+          h('span', {}, t('routines.deleted')),
+          h('button', { class: 'btn secondary', type: 'button', onclick: undoDelete }, t('routines.undo')),
+        ),
+      );
+    }
     root.append(h('h2', { class: 'section' }, t('today.routines')));
+    root.append(h('a', { class: 'btn block', href: '/routines?new=1' }, t('routines.new')));
     if (routines.length === 0) {
       root.append(h('p', { class: 'muted' }, t('today.noRoutines')));
     }
@@ -98,7 +121,75 @@ export async function mountToday(): Promise<void> {
         { class: 'btn secondary block', href: `/routines?id=${encodeURIComponent(routine.id)}` },
         t('routines.edit'),
       ),
+      routineActions(routine),
     );
+  }
+
+  function routineActions(routine: RoutineRow): HTMLElement {
+    if (confirmingId === routine.id) {
+      return h(
+        'div',
+        { class: 'stack' },
+        h('span', { class: 'muted' }, t('routines.deleteConfirm', { name: routine.name })),
+        h(
+          'div',
+          { class: 'row wrap' },
+          h('button', { class: 'btn danger', type: 'button', onclick: () => removeRoutine(routine) }, t('routines.deleteYes')),
+          h(
+            'button',
+            { class: 'btn secondary', type: 'button', onclick: () => { confirmingId = null; void render(); } },
+            t('routines.cancel'),
+          ),
+        ),
+      );
+    }
+    return h(
+      'div',
+      { class: 'row wrap' },
+      h('button', { class: 'btn secondary', type: 'button', onclick: () => copyRoutine(routine) }, t('routines.duplicate')),
+      h(
+        'button',
+        { class: 'btn danger', type: 'button', onclick: () => { confirmingId = routine.id; void render(); } },
+        t('routines.delete'),
+      ),
+    );
+  }
+
+  async function copyRoutine(routine: RoutineRow): Promise<void> {
+    try {
+      await duplicateRoutine(db, routine);
+    } catch {
+      toast(t('error.couldNotSave'));
+      return;
+    }
+    void engine.sync();
+    await render();
+  }
+
+  async function removeRoutine(routine: RoutineRow): Promise<void> {
+    try {
+      await deleteRoutine(db, routine.id);
+    } catch {
+      toast(t('error.couldNotSave'));
+      return;
+    }
+    confirmingId = null;
+    undoId = routine.id;
+    void engine.sync();
+    await render();
+  }
+
+  async function undoDelete(): Promise<void> {
+    if (undoId === null) return;
+    try {
+      await restoreRoutine(db, undoId);
+    } catch {
+      toast(t('error.couldNotSave'));
+      return;
+    }
+    undoId = null;
+    void engine.sync();
+    await render();
   }
 
   async function start(routine: RoutineRow | null): Promise<void> {
