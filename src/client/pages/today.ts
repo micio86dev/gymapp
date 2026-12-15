@@ -24,7 +24,7 @@ import {
   undone,
   type HomeActionState,
 } from '../../lib/home-actions';
-import { t } from '../i18n';
+import { formatDate, t } from '../i18n';
 import { toast } from '../dom';
 import { exerciseThumb } from '../exercise-thumb';
 
@@ -80,13 +80,16 @@ export async function mountToday(): Promise<void> {
 
   function summaryCard(workouts: WorkoutRow[], now: number): HTMLElement {
     const best = pullUpBest(workouts);
-    const chip = (label: string, value: string) => h('div', { class: 'chip' }, h('span', { class: 'label' }, label), h('strong', {}, value));
+    const chip = (label: string, value: string, detail?: string) =>
+      h('div', { class: 'chip' }, h('span', { class: 'label' }, label), h('strong', {}, value), ...(detail ? [h('span', { class: 'muted' }, detail)] : []));
     return h(
       'section',
       { class: 'summary', 'aria-label': t('home.summaryLabel') },
       chip(t('home.week'), String(workoutsThisWeek(workouts, now))),
       chip(t('home.streak'), String(currentStreak(workouts, now))),
-      chip(t('home.pullUpBest'), best === null ? t('home.pullUpNone') : String(best)),
+      best === null
+        ? chip(t('home.pullUpBest'), t('home.pullUpNone'))
+        : chip(t('home.pullUpBest'), String(best.reps), formatDate(best.date)),
     );
   }
 

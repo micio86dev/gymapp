@@ -18,13 +18,13 @@ describe('best pull-up summary', () => {
   });
 
   it('counts a clean set whose assistance is blank (as imports store it)', () => {
-    expect(pullUpBest([summary('Pull-ups', '')])).toBe(6);
-    expect(pullUpBest([summary('Pull-ups', '   ')])).toBe(6);
+    expect(pullUpBest([summary('Pull-ups', '')])).toEqual({ reps: 6, date: 1 });
+    expect(pullUpBest([summary('Pull-ups', '   ')])).toEqual({ reps: 6, date: 1 });
   });
 
   it('counts the variants of the name (Pull Ups, pullups)', () => {
-    expect(pullUpBest([summary('Pull Ups', null)])).toBe(6);
-    expect(pullUpBest([summary('pullups', null)])).toBe(6);
+    expect(pullUpBest([summary('Pull Ups', null)])).toEqual({ reps: 6, date: 1 });
+    expect(pullUpBest([summary('pullups', null)])).toEqual({ reps: 6, date: 1 });
   });
 
   it('still ignores assisted sets and other exercises', () => {

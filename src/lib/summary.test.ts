@@ -47,16 +47,53 @@ describe('currentStreak', () => {
 });
 
 describe('pullUpBest', () => {
-  const pullUps = (sets: SummaryWorkout['exercises'][number]['sets']): SummaryWorkout['exercises'] => [{ name: 'Pull-ups', sets }];
-  it('is the most reps of an unassisted completed pull-up set', () => {
+  const pullUps = (sets: SummaryWorkout['exercises'][number]['sets'], name = 'Pull-ups'): SummaryWorkout['exercises'] => [{ name, sets }];
+  const set = (reps: number, assistance: string | null = null, completed = true) => ({ reps, completed, assistance });
+
+  it('is the most reps of an unassisted completed pull-up set, with its date', () => {
     const list = [
-      finished(1, pullUps([{ reps: 1, completed: true, assistance: null }])),
-      finished(2, pullUps([{ reps: 3, completed: true, assistance: null }])),
+      finished(1, pullUps([set(1)])),
+      finished(2, pullUps([set(3)])),
     ];
-    expect(pullUpBest(list)).toBe(3);
+    expect(pullUpBest(list)).toEqual({ reps: 3, date: list[1].startedAt });
   });
+
   it('ignores band-assisted and unfinished sets', () => {
-    const list = [finished(1, pullUps([{ reps: 8, completed: true, assistance: 'green' }, { reps: 9, completed: false, assistance: null }]))];
+    const list = [finished(1, pullUps([set(8, 'green'), set(9, null, false)]))];
     expect(pullUpBest(list)).toBeNull();
+  });
+
+  it('counts imported history under the Italian name with the English alias', () => {
+    // The real import stores this name: "Trazioni alla sbarra (Pull ups)", with a blank assistance (not null).
+    const list = [finished(3, pullUps([set(6, '')], 'Trazioni alla sbarra (Pull ups)'))];
+    expect(pullUpBest(list)).toEqual({ reps: 6, date: list[0].startedAt });
+  });
+
+  it('counts the case, spacing and plural variants of Pull-ups together', () => {
+    const list = [
+      finished(4, pullUps([set(4)], 'Pull Ups')),
+      finished(2, pullUps([set(5, '')], 'pull-up')),
+      finished(1, pullUps([set(2)], 'Pull-ups')),
+    ];
+    expect(pullUpBest(list)).toEqual({ reps: 5, date: list[1].startedAt });
+  });
+
+  it('never labels assisted or negative variants as the unassisted best', () => {
+    const list = [
+      finished(1, pullUps([set(12, 'Band')], 'Band pull up')),
+      finished(2, pullUps([set(9, null)], 'Trazioni assistite')),
+      finished(3, pullUps([set(7, null)], 'Pull-up negatives')),
+      finished(4, pullUps([set(8, null)], 'Trazioni alla sbarra presa inversa (Chin ups)')),
+      finished(5, pullUps([set(10, null)], 'Australian pull ups')),
+    ];
+    expect(pullUpBest(list)).toBeNull();
+  });
+
+  it('keeps the clean best when assisted sets are logged alongside it', () => {
+    const list = [
+      finished(1, pullUps([set(14, 'Band')], 'Band pull up')),
+      finished(2, pullUps([set(3, null)], 'Pull-ups')),
+    ];
+    expect(pullUpBest(list)).toEqual({ reps: 3, date: list[1].startedAt });
   });
 });

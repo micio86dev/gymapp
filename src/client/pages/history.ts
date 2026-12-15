@@ -2,9 +2,21 @@ import { getApp } from '../app';
 import { h, byId, formatKg, svgEl } from '../dom';
 import { t, formatDate } from '../i18n';
 import { deleteAllFinishedWorkouts, loadWorkouts, type WorkoutRow } from '../store';
-import { exerciseProgression, historySetsFromWorkouts } from '../../lib/progression';
-import { chartExtent, chartSeries, type ChartPoint, chartGeometry, roundOne } from '../../lib/chart';
+import {
+  historySetsFromWorkouts,
+  metricBest,
+  metricPoints,
+  metricTrend,
+  type HistorySet,
+  type MetricPoint,
+  type ProgressionMetric,
+} from '../../lib/progression';
+import { chartExtent, chartGeometry, roundOne, type ChartPoint } from '../../lib/chart';
 import { formatDuration } from '../../lib/timers';
+import { exerciseGroups } from '../../lib/exercise-names';
+
+// Metrics offered on the screen. Each one is defined in lib/progression and labelled with its unit and date range.
+const METRICS: readonly ProgressionMetric[] = ['estimated1RM', 'maxWeight', 'sessionVolume', 'maxReps'];
 
 // Simple line chart as inline SVG: one point per session. The geometry comes from lib/chart.
 function chart(points: ChartPoint[]): SVGElement {
@@ -32,6 +44,13 @@ function chart(points: ChartPoint[]): SVGElement {
   return svg;
 }
 
+const unitOf = (metric: ProgressionMetric): string => (metric === 'maxReps' ? t('history.reps') : t('unit.kg'));
+const valueText = (metric: ProgressionMetric, p: MetricPoint): string => `${roundOne(p.value)} ${unitOf(metric)}`;
+
+// One set as the user logged it: "175 kg × 8 reps".
+function setText(set: HistorySet): string {
+  return `${set.weightKg !== null ? formatKg(set.weightKg) + t('common.times') : ''}${set.reps} ${t('history.reps')}`;
+}
 
 export async function mountHistory(): Promise<void> {
   const { db, engine } = await getApp();
@@ -52,41 +71,59 @@ export async function mountHistory(): Promise<void> {
   }
   const finished = workouts.filter((w) => w.status === 'finished');
   const sets = historySetsFromWorkouts(workouts);
-  const names = [...new Set(sets.map((s) => s.exerciseName))].sort((a, b) => a.localeCompare(b));
+  // One entry per exercise: near-duplicate names (case, spacing, plural, aliases) are the same exercise here.
+  const groups = exerciseGroups(sets.map((s) => s.exerciseName));
 
   const select = h(
     'select',
     { 'aria-label': t('history.exercise') },
-    names.map((n) => h('option', { value: n }, n)),
+    groups.map((g) => h('option', { value: g.label }, g.label)),
+  ) as HTMLSelectElement;
+  const metricSelect = h(
+    'select',
+    { 'aria-label': t('history.metric') },
+    METRICS.map((m) => h('option', { value: m }, t(`history.metric.${m}`))),
   ) as HTMLSelectElement;
   const detail = h('div', { class: 'stack' });
 
-  function paint(name: string): void {
-    const p = exerciseProgression(sets, name, 50);
-    const points = chartSeries(p.sessions);
-    const change = p.changeInEstimated1RMKg;
+  function defaultMetric(name: string): ProgressionMetric {
+    return metricPoints(sets, name, 'estimated1RM').length > 0 ? 'estimated1RM' : 'maxReps';
+  }
+
+  function paint(name: string, metric: ProgressionMetric): void {
+    const points = metricPoints(sets, name, metric);
+    const best = metricBest(points);
+    const trend = metricTrend(points);
+    const first = points[0];
+    const last = points[points.length - 1];
+    const sign = (n: number) => (n > 0 ? '+' : '');
 
     detail.replaceChildren(
       h(
         'section',
         { class: 'card' },
-        h('span', { class: 'label' }, t('history.bestSet')),
-        h(
-          'strong',
-          { class: 'big' },
-          p.bestSet
-            ? `${p.bestSet.weightKg !== null ? formatKg(p.bestSet.weightKg) + t('common.times') : ''}${p.bestSet.reps} ${t('history.reps')}${p.bestSet.assistance ? t('common.separator') + p.bestSet.assistance : ''}`
-            : t('history.noData'),
-        ),
-        h(
-          'span',
-          { class: 'muted' },
-          change === null
-            ? t('history.noChange')
-            : `${t('history.change')}: ${change > 0 ? '+' : ''}${change} ${t('unit.kg')}`,
-        ),
+        h('span', { class: 'label' }, t(`history.metric.${metric}`)),
+        h('strong', { class: 'big' }, best ? t('history.bestValue', { value: valueText(metric, best) }) : t('history.noData')),
+        best ? h('span', { class: 'muted' }, `${formatDate(best.date)}${t('common.separator')}${best.basis.map(setText).join(', ')}`) : null,
+        h('span', { class: 'muted' }, t(`history.def.${metric}`)),
+        first && last
+          ? h('span', { class: 'muted' }, t('history.range', { from: formatDate(first.date), to: formatDate(last.date), count: points.length }))
+          : null,
+        trend
+          ? h(
+              'span',
+              { class: 'muted' },
+              t('history.trend', {
+                from: valueText(metric, trend.previous),
+                to: valueText(metric, trend.last),
+                delta: `${sign(trend.delta)}${trend.delta} ${unitOf(metric)}`,
+                pct: trend.deltaPct === null ? t('workout.noValue') : `${sign(trend.deltaPct)}${trend.deltaPct}%`,
+              }),
+            )
+          : h('span', { class: 'muted' }, t('history.trendNone')),
+        h('span', { class: 'muted' }, t('history.assistedNote')),
       ),
-      h('section', { class: 'card' }, chart(points)),
+      h('section', { class: 'card' }, chart(points.map((p) => ({ x: p.date, y: p.value })))),
       h(
         'section',
         { class: 'card' },
@@ -97,20 +134,13 @@ export async function mountHistory(): Promise<void> {
           h(
             'thead',
             {},
-            h('tr', {}, h('th', {}, t('history.date')), h('th', {}, t('history.top')), h('th', {}, t('history.band')), h('th', {}, t('history.sets'))),
+            h('tr', {}, h('th', {}, t('history.date')), h('th', {}, t(`history.metric.${metric}`)), h('th', {}, t('history.basis'))),
           ),
           h(
             'tbody',
             {},
-            [...p.sessions].reverse().map((s) =>
-              h(
-                'tr',
-                {},
-                h('td', {}, formatDate(s.date)),
-                h('td', {}, s.topWeightKg !== null ? `${formatKg(s.topWeightKg)}${t('common.times')}${s.topSetReps ?? t('workout.noValue')}` : `${s.topSetReps ?? t('workout.noValue')} ${t('history.reps')}`),
-                h('td', {}, s.topSetAssistance ?? t('workout.noValue')),
-                h('td', {}, s.setCount),
-              ),
+            [...points].reverse().map((p) =>
+              h('tr', {}, h('td', {}, formatDate(p.date)), h('td', {}, valueText(metric, p)), h('td', {}, p.basis.map(setText).join(', '))),
             ),
           ),
         ),
@@ -118,9 +148,18 @@ export async function mountHistory(): Promise<void> {
     );
   }
 
-  select.addEventListener('change', () => paint(select.value));
+  select.addEventListener('change', () => {
+    metricSelect.value = defaultMetric(select.value);
+    paint(select.value, metricSelect.value as ProgressionMetric);
+  });
+  metricSelect.addEventListener('change', () => paint(select.value, metricSelect.value as ProgressionMetric));
   root.replaceChildren(
-    h('section', { class: 'card' }, h('label', {}, t('history.exercise'), select)),
+    h(
+      'section',
+      { class: 'card' },
+      h('label', {}, t('history.exercise'), select),
+      h('label', {}, t('history.metric'), metricSelect),
+    ),
     detail,
     h('h2', { class: 'section' }, t('history.workouts')),
     ...(finished.length === 0
@@ -140,7 +179,10 @@ export async function mountHistory(): Promise<void> {
   );
 
   root.append(deleteAllControl(finished.length));
-  if (names.length > 0) paint(names[0]);
+  if (groups.length > 0) {
+    metricSelect.value = defaultMetric(groups[0].label);
+    paint(groups[0].label, metricSelect.value as ProgressionMetric);
+  }
 
   // Destructive: the red button only opens a confirmation; nothing is deleted until the user confirms.
   function deleteAllControl(count: number): HTMLElement {

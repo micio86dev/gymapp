@@ -169,3 +169,90 @@ export function historySetsFromWorkouts(workouts: WorkoutLike[]): HistorySet[] {
       ),
     );
 }
+
+// ---------- Metrics for the history screen ----------
+// Each metric is one definition, computed from listed sets. The screen names the metric, its unit and the date
+// range, and shows the sets behind every value, so a best set, a trend and a percentage can be checked by hand.
+// Assisted sets (band, assistance) never feed the weight metrics. Values are rounded to one decimal place.
+
+export type ProgressionMetric = 'maxWeight' | 'estimated1RM' | 'sessionVolume' | 'maxReps';
+
+export interface MetricPoint {
+  workoutId: string;
+  date: number;
+  // kg for the weight metrics and volume, reps for maxReps.
+  value: number;
+  // The listed sets the value is computed from (one set for the best-set metrics, all counted sets for volume).
+  basis: HistorySet[];
+}
+
+export interface MetricTrend {
+  previous: MetricPoint;
+  last: MetricPoint;
+  // last.value minus previous.value, same unit as the metric.
+  delta: number;
+  // delta as a percentage of previous.value; null when the previous value is zero.
+  deltaPct: number | null;
+}
+
+// Weight metrics use completed, weighted, unassisted sets with at least one rep.
+function weightedUnassisted(sets: HistorySet[], exerciseName: string): HistorySet[] {
+  return countableSets(sets, exerciseName).filter((s) => s.weightKg !== null && (s.assistance ?? '').trim() === '');
+}
+
+function bestSetBy(list: HistorySet[], score: (s: HistorySet) => number): HistorySet {
+  return list.reduce((a, b) => (score(b) > score(a) ? b : a));
+}
+
+// One point per finished session, oldest first. Sessions with nothing to count are left out.
+export function metricPoints(sets: HistorySet[], exerciseName: string, metric: ProgressionMetric): MetricPoint[] {
+  const source = metric === 'maxReps' ? countableSets(sets, exerciseName) : weightedUnassisted(sets, exerciseName);
+  const byWorkout = new Map<string, HistorySet[]>();
+  for (const s of source) {
+    const list = byWorkout.get(s.workoutId) ?? [];
+    list.push(s);
+    byWorkout.set(s.workoutId, list);
+  }
+
+  const points: MetricPoint[] = [];
+  for (const [workoutId, list] of byWorkout) {
+    const date = list[0].workoutStartedAt;
+    if (metric === 'maxWeight') {
+      const top = bestSetBy(list, (s) => s.weightKg! * 1000 + s.reps!);
+      points.push({ workoutId, date, value: round1(top.weightKg!), basis: [top] });
+    } else if (metric === 'estimated1RM') {
+      const top = bestSetBy(list, (s) => estimated1RM(s.weightKg!, s.reps!));
+      points.push({ workoutId, date, value: round1(estimated1RM(top.weightKg!, top.reps!)), basis: [top] });
+    } else if (metric === 'sessionVolume') {
+      const volume = list.reduce((sum, s) => sum + s.weightKg! * s.reps!, 0);
+      points.push({ workoutId, date, value: round1(volume), basis: list });
+    } else {
+      const top = bestSetBy(list, (s) => s.reps!);
+      points.push({ workoutId, date, value: top.reps!, basis: [top] });
+    }
+  }
+  return points.sort((a, b) => a.date - b.date);
+}
+
+// The point with the highest value. A tie goes to the more recent session. Null when there are no points.
+export function metricBest(points: MetricPoint[]): MetricPoint | null {
+  let best: MetricPoint | null = null;
+  for (const p of points) {
+    if (best === null || p.value >= best.value) best = p;
+  }
+  return best;
+}
+
+// Last session against the one before it. Needs two points.
+export function metricTrend(points: MetricPoint[]): MetricTrend | null {
+  if (points.length < 2) return null;
+  const last = points[points.length - 1];
+  const previous = points[points.length - 2];
+  const delta = round1(last.value - previous.value);
+  return {
+    previous,
+    last,
+    delta,
+    deltaPct: previous.value === 0 ? null : round1((delta / previous.value) * 100),
+  };
+}

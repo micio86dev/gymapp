@@ -46,18 +46,26 @@ export function currentStreak(workouts: readonly SummaryWorkout[], now: number):
   return streak;
 }
 
-// Best clean pull-up set: the most reps of an unassisted completed set of the pull-up exercise.
-export function pullUpBest(workouts: readonly SummaryWorkout[]): number | null {
-  let best: number | null = null;
+export interface PullUpBest {
+  reps: number;
+  // Start of the finished workout that holds the set.
+  date: number;
+}
+
+// Best clean pull-up set: the most reps of an unassisted completed set of the pull-up exercise, with its workout date.
+// Only the pull-up name (normalized, see exercise-names) counts. Assisted sets (band, assistance) and negatives are excluded.
+// A blank assistance (as imports store an unassisted set) counts as clean.
+export function pullUpBest(workouts: readonly SummaryWorkout[]): PullUpBest | null {
+  let best: PullUpBest | null = null;
+  const wanted = exerciseKey('Pull-ups');
   for (const w of workouts) {
     if (w.status !== 'finished') continue;
     for (const ex of w.exercises) {
-      if (exerciseKey(ex.name) !== exerciseKey('Pull-ups')) continue;
+      if (exerciseKey(ex.name) !== wanted) continue;
       for (const s of ex.sets) {
-        // Blank assistance (as imports store an unassisted set) counts as clean.
         const assisted = (s.assistance ?? '').trim() !== '';
         if (!s.completed || assisted || s.reps === null) continue;
-        if (best === null || s.reps > best) best = s.reps;
+        if (best === null || s.reps > best.reps) best = { reps: s.reps, date: w.startedAt };
       }
     }
   }
