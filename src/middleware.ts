@@ -1,6 +1,7 @@
 import { defineMiddleware } from 'astro:middleware';
 import { getDb } from './db/client';
 import { SESSION_COOKIE, isValidApiToken, isValidSession } from './server/auth';
+import { isSameOrigin } from './lib/origin';
 
 const PUBLIC_PATHS = new Set(['/login', '/api/auth/login', '/manifest.webmanifest', '/sw.js']);
 
@@ -37,7 +38,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (sessionCookie && isValidSession(db, sessionCookie)) {
     // Browser-initiated writes must come from this origin (basic CSRF protection on top of SameSite=Lax).
     const origin = request.headers.get('origin');
-    if (request.method !== 'GET' && request.method !== 'HEAD' && origin && origin !== url.origin) {
+    const sameOrigin = origin === null || isSameOrigin(origin, request.headers.get('host'), request.headers.get('x-forwarded-proto'), url.protocol);
+    if (request.method !== 'GET' && request.method !== 'HEAD' && !sameOrigin) {
       return json(403, { error: 'cross-origin request rejected' });
     }
     locals.authMethod = 'session';
