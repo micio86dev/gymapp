@@ -131,6 +131,32 @@ export function putLocal(db: IDBDatabase, entity: EntityName, record: SyncRecord
   });
 }
 
+// Writes several local records in ONE transaction. Every record is validated first, so when one is invalid nothing
+// is written. Used by starting a workout: one transaction for the workout, its exercises and its sets.
+export function putLocalMany(
+  db: IDBDatabase,
+  items: Array<{ entity: EntityName; record: SyncRecord }>,
+  now: number = Date.now(),
+): Promise<void> {
+  const prepared: Array<{ entity: EntityName; key: string; stamped: SyncRecord }> = [];
+  for (const { entity, record } of items) {
+    const parsed = ENTITY_SCHEMAS[entity].safeParse({ ...withNullDefaults(record), updatedAt: now });
+    if (!parsed.success) {
+      return Promise.reject(new ValidationError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`)));
+    }
+    prepared.push({ entity, key: `${entity}:${record.id}`, stamped: parsed.data as SyncRecord });
+  }
+  if (prepared.length === 0) return Promise.resolve();
+  const stores = [...new Set(prepared.map((p) => ENTITY_STORE[p.entity])), 'outbox'];
+  return runTx(db, stores, 'readwrite', (tx) => {
+    for (const p of prepared) {
+      tx.objectStore(ENTITY_STORE[p.entity]).put(p.stamped);
+      const entry: OutboxEntry = { key: p.key, seq: nextSeq(), entity: p.entity, record: p.stamped };
+      tx.objectStore('outbox').put(entry);
+    }
+  });
+}
+
 // Applies a record received from the server with the same last-write-wins rule as the server.
 export function applyRemote(db: IDBDatabase, entity: EntityName, input: SyncRecord): Promise<'applied' | 'ignored'> {
   // Validated here too: this function is the device's write boundary for server data.
@@ -202,6 +228,8 @@ export function moveToDeadLetters(
 }
 
 // Sends a refused entry back to the queue with a fresh sequence number (the user asked for a retry).
+// A newer local edit of the same record is already queued under the same key: it supersedes the refused copy,
+// so the refused copy is dropped and the edit stays queued. Re-queuing it would overwrite the newer edit.
 export function retryDeadLetters(db: IDBDatabase): Promise<void> {
   return runTx(db, ['outbox', 'deadLetters'], 'readwrite', (tx) => {
     const dead = tx.objectStore('deadLetters');
@@ -211,8 +239,11 @@ export function retryDeadLetters(db: IDBDatabase): Promise<void> {
         const { error: _e, failedAt: _f, ...entry } = d;
         void _e;
         void _f;
-        outbox.put({ ...entry, seq: nextSeq() });
-        dead.delete(d.key);
+        outbox.get(entry.key).onsuccess = (current) => {
+          const queued = (current.target as IDBRequest<OutboxEntry | undefined>).result;
+          if (!queued) outbox.put({ ...entry, seq: nextSeq() });
+          dead.delete(d.key);
+        };
       }
     };
   });

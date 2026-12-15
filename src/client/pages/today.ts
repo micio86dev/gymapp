@@ -208,16 +208,17 @@ export async function mountToday(): Promise<void> {
   }
 
   async function start(routine: RoutineRow | null): Promise<void> {
+    // A second tap while a start is running does nothing, so one tap never creates two workouts.
+    if (home.startingId !== null) return;
     // Audio and notification permission must be requested from a user gesture.
     unlockAudio();
     void requestNotifications();
-    // Immediate feedback: the pressed button reads "Starting…" until the workout opens.
+    // Immediate feedback: the pressed button reads "Starting…". The repaint is not awaited, so it never delays the write.
     home = starting(home, routine?.id ?? FREE_WORKOUT);
-    await render();
+    void render();
     try {
       const id = await startWorkout(db, routine);
-      await saveClock(db, id, workoutClockStart(Date.now()));
-      await clearRest(db);
+      await Promise.all([saveClock(db, id, workoutClockStart(Date.now())), clearRest(db)]);
       await setActiveWorkoutId(db, id);
       void engine.sync();
       window.location.href = `/workout?id=${encodeURIComponent(id)}`;

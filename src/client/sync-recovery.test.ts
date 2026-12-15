@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { deadLetterCount, getMeta, openAppDb, outboxCount, putLocal, readAll, readDeadLetters, readOutbox, retryDeadLetters, type SyncRecord } from './idb';
+import { deadLetterCount, getMeta, moveToDeadLetters, openAppDb, outboxCount, putLocal, readAll, readDeadLetters, readOutbox, retryDeadLetters, type SyncRecord } from './idb';
 import { backoffDelay, SyncEngine } from './sync';
 
 let dbCounter = 0;
@@ -151,5 +151,25 @@ describe('remote records at the device boundary', () => {
     const db = await freshDb();
     await expect(applyRemote(db, 'workout', { ...workout(9), name: '' })).rejects.toThrow();
     expect(await readAll(db, 'workouts')).toHaveLength(0);
+  });
+});
+
+describe('retrying a refused record after a newer local edit', () => {
+  it('keeps the newer local edit queued instead of overwriting it with the refused copy', async () => {
+    const db = await openAppDb(`retry-newer-${Date.now()}`);
+    const id = '6f1c2a10-0004-4000-8000-000000000001';
+    await putLocal(db, 'workoutSet', { id, workoutId: '6f1c2a10-0004-4000-8000-0000000000aa', workoutExerciseId: '6f1c2a10-0004-4000-8000-0000000000bb', position: 0, weightKg: 50, reps: 8, distanceM: null, durationSec: null, assistance: null, completed: true, notes: 'old', importKey: null, deletedAt: null, updatedAt: 0 } as SyncRecord);
+    const [refused] = await readOutbox(db, 10);
+    await moveToDeadLetters(db, [{ entry: refused, error: 'refused' }]);
+
+    // The user edits the same set again after it was refused: the newer edit is queued under the same key.
+    await putLocal(db, 'workoutSet', { id, workoutId: '6f1c2a10-0004-4000-8000-0000000000aa', workoutExerciseId: '6f1c2a10-0004-4000-8000-0000000000bb', position: 0, weightKg: 55, reps: 8, distanceM: null, durationSec: null, assistance: null, completed: true, notes: 'newer', importKey: null, deletedAt: null, updatedAt: 0 } as SyncRecord);
+
+    await retryDeadLetters(db);
+
+    const queued = (await readOutbox(db, 10)).filter((e) => e.key === `workoutSet:${id}`);
+    expect(queued).toHaveLength(1);
+    expect((queued[0].record as unknown as { notes: string }).notes).toBe('newer');
+    expect(await deadLetterCount(db)).toBe(0);
   });
 });

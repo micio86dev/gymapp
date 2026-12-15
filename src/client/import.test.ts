@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { planGymDayImport } from '../lib/csv';
 import { openAppDb, readAll, type SyncRecord } from './idb';
-import { applyImport, existingSetKeys } from './store';
+import { applyImport, deleteWorkout, existingSetKeys, loadWorkouts } from './store';
 
 // Synthetic stand-in with the same shape as the real export described in the spec:
 // 13,413 set rows, 577 distinct workout dates from 2020-09-29 to 2026-12-14, 120 exercises.
@@ -58,4 +58,41 @@ describe('Gym Day import acceptance (synthetic export with the real shape)', () 
     expect((await readAll<SyncRecord>(db, 'workoutSets')).length).toBe(13_413);
     expect((await readAll<SyncRecord>(db, 'workouts')).length).toBe(577);
   }, 600_000);
+});
+
+describe('re-importing a workout the user deleted', () => {
+  const CSV = [
+    'Date,Workout name,Exercise,Set,Weight,Reps,Distance,Duration,Measurement unit,Notes',
+    '2026-01-05,Leg day,Leg press,1,100,10,,,kg,',
+    '2026-01-05,Leg day,Leg press,2,110,8,,,kg,',
+  ].join('\n');
+
+  // Each test gets its own database, so one test's deletion never leaks into another.
+  let counter = 0;
+  const freshDb = () => openAppDb(`import-deleted-${++counter}-${Date.now()}`);
+
+  it('a fresh re-import reports the rows as duplicates and recreates nothing', async () => {
+    const db = await freshDb();
+    await applyImport(db, planGymDayImport(CSV, await existingSetKeys(db)));
+    const [imported] = await loadWorkouts(db);
+    await deleteWorkout(db, imported);
+
+    const plan = planGymDayImport(CSV, await existingSetKeys(db));
+    expect(plan.report.duplicates).toHaveLength(2);
+    expect(await applyImport(db, plan)).toEqual({ workoutsCreated: 0, setsAdded: 0, setsSkipped: 0 });
+    expect(await loadWorkouts(db)).toHaveLength(0);
+  });
+
+  it('a plan made before the deletion and applied after it does not bring back an empty workout', async () => {
+    const db = await freshDb();
+    await applyImport(db, planGymDayImport(CSV, await existingSetKeys(db)));
+    const [imported] = await loadWorkouts(db);
+    const stalePlan = planGymDayImport(CSV, new Set());
+    await deleteWorkout(db, imported);
+
+    const result = await applyImport(db, stalePlan);
+
+    expect(result).toEqual({ workoutsCreated: 0, setsAdded: 0, setsSkipped: 2 });
+    expect(await loadWorkouts(db)).toHaveLength(0);
+  });
 });

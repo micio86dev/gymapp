@@ -2,10 +2,11 @@
 // queued for sync and visible offline. Reads join the flat IndexedDB stores into views.
 
 import type { ImportPlan } from '../lib/csv';
-import { putLocal, readAll, readOne, ENTITY_STORE, type EntityName, type SyncRecord } from './idb';
+import { putLocal, putLocalMany, readAll, readOne, ENTITY_STORE, type EntityName, type SyncRecord } from './idb';
 import { t } from './i18n';
 import { backupSchema, ENTITY_SCHEMAS } from '../lib/schemas';
 import { planRestoreRecord } from '../lib/records';
+import { startWorkoutRecords } from '../lib/workout-plan';
 import { ImportError } from '../lib/csv';
 
 export interface SetRow {
@@ -225,44 +226,21 @@ export async function restoreRoutine(db: IDBDatabase, id: string): Promise<void>
 // ---------- Workouts ----------
 
 export async function startWorkout(db: IDBDatabase, routine: RoutineRow | null): Promise<string> {
+  // The records are planned in lib (pure), then written in one transaction: no reads of the history, one commit.
   const now = Date.now();
   const workoutId = newId();
-  await putLocal(
+  const records = startWorkoutRecords({
+    routine,
+    defaultName: t('workout.defaultName'),
+    workoutId,
+    newId,
+    now,
+  });
+  await putLocalMany(
     db,
-    'workout',
-    {
-      id: workoutId,
-      name: routine?.name ?? t('workout.defaultName'),
-      routineId: routine?.id ?? null,
-      status: 'active',
-      startedAt: now,
-      endedAt: null,
-      elapsedMs: 0,
-      bodyweightKg: null,
-      notes: null,
-      importKey: null,
-      deletedAt: null,
-      updatedAt: 0,
-    },
+    records.map((r) => ({ entity: r.entity, record: r.record as SyncRecord })),
     now,
   );
-  for (let position = 0; routine && position < routine.exercises.length; position++) {
-    const re = routine.exercises[position];
-    const exId = newId();
-    await putLocal(db, 'workoutExercise', {
-      id: exId,
-      workoutId,
-      name: re.name,
-      position,
-      notes: re.notes,
-      deletedAt: null,
-      updatedAt: 0,
-    });
-    const count = re.targetSets ?? 1;
-    for (let s = 0; s < count; s++) {
-      await addSetLocal(db, workoutId, exId);
-    }
-  }
   return workoutId;
 }
 
@@ -392,11 +370,21 @@ async function applyImportNow(db: IDBDatabase, plan: ImportPlan): Promise<Import
   const knownSetKeys = await existingSetKeys(db);
   let setsSkipped = 0;
   const byKey = new Map(workouts.filter((w) => w.importKey).map((w) => [w.importKey as string, w]));
+  // A workout the user deleted keeps its key: an import never brings it back, even from a plan made before the delete.
+  const deletedKeys = new Set(
+    (await readAll<SyncRecord & { importKey: string | null }>(db, 'workouts'))
+      .filter((w) => w.deletedAt !== null && w.importKey !== null)
+      .map((w) => w.importKey as string),
+  );
   let workoutsCreated = 0;
   let setsAdded = 0;
 
   for (const draft of plan.workouts) {
     const existing = byKey.get(draft.importKey);
+    if (!existing && deletedKeys.has(draft.importKey)) {
+      setsSkipped += draft.sets.length;
+      continue;
+    }
     const workoutId = existing?.id ?? newId();
     if (!existing) {
       await putLocal(db, 'workout', {
