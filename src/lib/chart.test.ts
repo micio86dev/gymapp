@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { chartExtent, chartGeometry, chartSeries } from './chart';
+import { chartExtent, chartGeometry, chartSeries, roundOne } from './chart';
+
+describe('roundOne', () => {
+  it('rounds to one decimal place', () => {
+    expect(roundOne(100.46)).toBe(100.5);
+    expect(roundOne(80)).toBe(80);
+  });
+});
 
 describe('chartGeometry', () => {
   it('needs at least two points to draw a line', () => {

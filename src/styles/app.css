@@ -256,3 +256,10 @@ input, select, textarea, img, svg { max-width: 100%; min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Exercise thumbnails on the home list and the routine editor. */
+.exercise-thumb {
+  border-radius: 8px;
+  background: var(--surface-2);
+  flex-shrink: 0;
+}

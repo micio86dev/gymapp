@@ -69,29 +69,39 @@ describe('lastCompletedSet', () => {
 
 describe('setsRepsLabel', () => {
   it('joins sets and reps as the routine writes them', () => {
-    expect(setsRepsLabel(2, '5-5')).toBe('2 × 5-5');
+    expect(setsRepsLabel(2, '5-5', ' × ')).toBe('2 × 5-5');
   });
   it('shows sets alone when reps are not set, and reps alone when sets are not set', () => {
-    expect(setsRepsLabel(3, null)).toBe('3');
-    expect(setsRepsLabel(null, '8-12')).toBe('8-12');
+    expect(setsRepsLabel(3, null, ' × ')).toBe('3');
+    expect(setsRepsLabel(null, '8-12', ' × ')).toBe('8-12');
   });
   it('is null when neither is set', () => {
-    expect(setsRepsLabel(null, null)).toBeNull();
-    expect(setsRepsLabel(2, '  ')).toBe('2');
+    expect(setsRepsLabel(null, null, ' × ')).toBeNull();
+    expect(setsRepsLabel(2, '  ', ' × ')).toBe('2');
   });
 });
+
+const LABELS = { separator: ' · ', times: ' × ', kg: 'kg', setPrefix: '{n}: ' };
 
 describe('previousSummary', () => {
   it('lists the previous set values by set number, skipping sets with no history', () => {
     expect(
-      previousSummary([
-        { weightKg: 20, reps: 8, assistance: null },
-        null,
-        { weightKg: null, reps: 10, assistance: 'red' },
-      ]),
+      previousSummary(
+        [
+          { weightKg: 20, reps: 8, assistance: null },
+          null,
+          { weightKg: null, reps: 10, assistance: 'red' },
+        ],
+        LABELS,
+      ),
     ).toBe('1: 20 kg × 8 · 3: 10 × red');
   });
+  it('uses the labels it is given, so the page can translate them', () => {
+    expect(
+      previousSummary([{ weightKg: 20, reps: 8, assistance: null }], { separator: '; ', times: ' x ', kg: 'kg', setPrefix: 'Set {n} → ' }),
+    ).toBe('Set 1 → 20 kg x 8');
+  });
   it('is null when there is no previous value at all', () => {
-    expect(previousSummary([null, null])).toBeNull();
+    expect(previousSummary([null, null], LABELS)).toBeNull();
   });
 });

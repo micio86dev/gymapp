@@ -26,6 +26,7 @@ import {
 } from '../../lib/home-actions';
 import { t } from '../i18n';
 import { toast } from '../dom';
+import { exerciseThumb } from '../exercise-thumb';
 
 const FREE_WORKOUT = '__free__';
 
@@ -115,6 +116,7 @@ export async function mountToday(): Promise<void> {
       'section',
       { class: 'card routine-card' },
       h('strong', { class: 'routine-name' }, routine.name),
+      h('div', { class: 'row wrap thumbs' }, ...routine.exercises.map((e) => exerciseThumb(e.name, 36))),
       h(
         'span',
         { class: 'muted' },

@@ -14,7 +14,7 @@ S8 (acceptance): "Test real offline flow and 360px mobile layout. Do not claim e
 Assumption A1: rest priority = routine exercise restSeconds when set; else band-assisted text present → 150; else 120 (DEFAULT_REST_MS). Derived from S3 numbers.
 
 ## Tasks
-T1 | S3 | inline | in progress | rest seconds resolved per exercise (pure fn in src/lib/rest.ts, wired into completeSet)
+T1 | S3 | inline | done (RED 6 tests failing on missing module, then GREEN; full suite 236/236; tsc clean; commit 9e97f56 passed review) | rest seconds resolved per exercise (src/lib/rest.ts, wired into completeSet)
 T2 | S2 | inline | pending | idempotent Casa 1/Casa 2 seed (stable keys, no duplicate on reimport/redeploy)
 T3 | S4 | inline | pending | target sets/reps/rest/note on workout, ghost values per set, note persistence on blur/hidden
 T4 | S1 | delegated? (no: inline) | pending | routine create/duplicate/delete (UI+API+sync)
@@ -26,4 +26,6 @@ T9 | — | inline | pending | deploy to Railway (only after the above)
 
 ## Log
 L1 (2026-12-15, user request, verbatim in full): see the pasted block "Work on the deployed Gym PWA and ship this fix release to Railway production..." (Required changes 1-6, Acceptance tests). Its Casa 1 / Casa 2 lines are reproduced in S2 via the L1 paste.
-L2: T1 started. Root cause: `completeSet` in src/client/pages/workout.ts used the device-wide rest timer (`rest.durationMs`, default 120 s); the workout exercise record does not carry restSeconds. Fix uses the routine exercise (via workout.routineId + exercise name) at completion time, so no schema change.
+L2 (follow-up, not fixed yet): `finish()` in workout.ts saves the clock as finished before `updateWorkout`; if the update fails the clock stays finished while the workout stays active. Fix by saving the clock after the update succeeds (belongs to S5/T5).
+L3: T1 done. Root cause as below.
+L2 original: T1 started. Root cause: `completeSet` in src/client/pages/workout.ts used the device-wide rest timer (`rest.durationMs`, default 120 s); the workout exercise record does not carry restSeconds. Fix uses the routine exercise (via workout.routineId + exercise name) at completion time, so no schema change.

@@ -1,6 +1,7 @@
 import { getApp } from '../app';
 import { h, byId, toast } from '../dom';
 import { t } from '../i18n';
+import { exerciseThumb } from '../exercise-thumb';
 import { parseSetCount } from '../../lib/numbers';
 import { duplicateItem, moveItem, parseBand, parseRestSeconds, parseSuggestedWeight, parseTargetSets } from '../../lib/routine-drafts';
 import { ValidationError } from '../idb';
@@ -48,7 +49,7 @@ export async function mountRoutines(): Promise<void> {
           'section',
           { class: 'card' },
           h('strong', {}, r.name),
-          h('span', { class: 'muted' }, r.exercises.map((e) => e.name).join(' · ') || t('today.noExercises')),
+          h('span', { class: 'muted' }, r.exercises.map((e) => e.name).join(t('common.separator')) || t('today.noExercises')),
           h(
             'div',
             { class: 'row wrap' },
@@ -63,13 +64,23 @@ export async function mountRoutines(): Promise<void> {
   }
 
   async function copy(r: RoutineRow): Promise<void> {
-    await duplicateRoutine(db, r);
+    try {
+      await duplicateRoutine(db, r);
+    } catch {
+      toast(t('error.couldNotSave'));
+      return;
+    }
     void engine.sync();
     await renderList();
   }
 
   async function remove(r: RoutineRow): Promise<void> {
-    await deleteRoutine(db, r.id);
+    try {
+      await deleteRoutine(db, r.id);
+    } catch {
+      toast(t('error.couldNotSave'));
+      return;
+    }
     void engine.sync();
     await renderList();
   }
@@ -90,7 +101,7 @@ export async function mountRoutines(): Promise<void> {
           h(
             'div',
             { class: 'card editor-row' },
-            h('strong', {}, d.name),
+            h('div', { class: 'row' }, exerciseThumb(d.name, 44), h('strong', {}, d.name)),
             h(
               'div',
               { class: 'row wrap' },
@@ -120,7 +131,7 @@ export async function mountRoutines(): Promise<void> {
                 type: 'number',
                 inputmode: 'numeric',
                 value: d.restSeconds ?? '',
-                'aria-label': `${d.name} · ${t('routines.rest')}`,
+                'aria-label': `${d.name}${t('common.separator')}${t('routines.rest')}`,
                 onchange: (e: Event) => {
                   d.restSeconds = parseRestSeconds((e.target as HTMLInputElement).value);
                 },
@@ -129,7 +140,7 @@ export async function mountRoutines(): Promise<void> {
                 type: 'text',
                 inputmode: 'decimal',
                 value: d.suggestedWeightKg ?? '',
-                'aria-label': `${d.name} · ${t('routines.suggestedWeight')}`,
+                'aria-label': `${d.name}${t('common.separator')}${t('routines.suggestedWeight')}`,
                 onchange: (e: Event) => {
                   d.suggestedWeightKg = parseSuggestedWeight((e.target as HTMLInputElement).value);
                 },
@@ -138,7 +149,7 @@ export async function mountRoutines(): Promise<void> {
                 type: 'text',
                 value: d.band ?? '',
                 maxlength: 60,
-                'aria-label': `${d.name} · ${t('routines.band')}`,
+                'aria-label': `${d.name}${t('common.separator')}${t('routines.band')}`,
                 onchange: (e: Event) => {
                   d.band = parseBand((e.target as HTMLInputElement).value);
                 },
@@ -147,7 +158,7 @@ export async function mountRoutines(): Promise<void> {
                 type: 'text',
                 value: d.notes ?? '',
                 maxlength: 500,
-                'aria-label': `${d.name} · ${t('routines.notes')}`,
+                'aria-label': `${d.name}${t('common.separator')}${t('routines.notes')}`,
                 onchange: (e: Event) => {
                   d.notes = (e.target as HTMLInputElement).value.trim() || null;
                 },

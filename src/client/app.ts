@@ -43,7 +43,7 @@ function renderStatus(el: HTMLElement, s: SyncStatus): void {
     }
   })();
   el.dataset.state = s.state;
-  const rejected = s.rejected > 0 ? ` · ${t('sync.rejected', { count: s.rejected })}` : '';
+  const rejected = s.rejected > 0 ? `${t('common.separator')}${t('sync.rejected', { count: s.rejected })}` : '';
   el.textContent = label + rejected;
 }
 

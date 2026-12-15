@@ -30,7 +30,7 @@ export function apiTokensSection(): HTMLElement {
           h(
             'span',
             { class: 'muted' },
-            `${formatDate(tok.createdAt)} · ${tok.revokedAt === null ? t('tokens.active') : t('tokens.revoked')}`,
+            `${formatDate(tok.createdAt)}${t('common.separator')}${tok.revokedAt === null ? t('tokens.active') : t('tokens.revoked')}`,
           ),
           tok.revokedAt === null
             ? h(

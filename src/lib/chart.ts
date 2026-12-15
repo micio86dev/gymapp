@@ -26,6 +26,11 @@ export function chartGeometry(values: ChartPoint[], width: number, height: numbe
   return { points, polyline: points.map((p) => `${p.cx},${p.cy}`).join(' ') };
 }
 
+// Rounds to one decimal place, for axis labels.
+export function roundOne(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
 // Smallest and largest x and y of a series: the values the axis labels show. Null for an empty series.
 export function chartExtent(values: ChartPoint[]): { minX: number; maxX: number; minY: number; maxY: number } | null {
   if (values.length === 0) return null;

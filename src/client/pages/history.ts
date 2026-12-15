@@ -3,7 +3,7 @@ import { h, byId, formatKg, svgEl } from '../dom';
 import { t, formatDate } from '../i18n';
 import { deleteAllFinishedWorkouts, loadWorkouts, type WorkoutRow } from '../store';
 import { exerciseProgression, historySetsFromWorkouts } from '../../lib/progression';
-import { chartExtent, chartSeries, type ChartPoint, chartGeometry } from '../../lib/chart';
+import { chartExtent, chartSeries, type ChartPoint, chartGeometry, roundOne } from '../../lib/chart';
 import { formatDuration } from '../../lib/timers';
 
 // Simple line chart as inline SVG: one point per session. The geometry comes from lib/chart.
@@ -24,17 +24,14 @@ function chart(points: ChartPoint[]): SVGElement {
       el.textContent = text;
       svg.append(el);
     };
-    label({ x: 2, y: pad + 4 }, String(round1(extent.maxY)));
-    label({ x: 2, y: height - pad }, String(round1(extent.minY)));
+    label({ x: 2, y: pad + 4 }, String(roundOne(extent.maxY)));
+    label({ x: 2, y: height - pad }, String(roundOne(extent.minY)));
     label({ x: pad, y: height - 1, 'text-anchor': 'start' }, formatDate(extent.minX));
     label({ x: width - pad, y: height - 1, 'text-anchor': 'end' }, formatDate(extent.maxX));
   }
   return svg;
 }
 
-function round1(value: number): number {
-  return Math.round(value * 10) / 10;
-}
 
 export async function mountHistory(): Promise<void> {
   const { db, engine } = await getApp();
@@ -78,7 +75,7 @@ export async function mountHistory(): Promise<void> {
           'strong',
           { class: 'big' },
           p.bestSet
-            ? `${p.bestSet.weightKg !== null ? formatKg(p.bestSet.weightKg) + ' × ' : ''}${p.bestSet.reps} ${t('history.reps')}${p.bestSet.assistance ? ' · ' + p.bestSet.assistance : ''}`
+            ? `${p.bestSet.weightKg !== null ? formatKg(p.bestSet.weightKg) + t('common.times') : ''}${p.bestSet.reps} ${t('history.reps')}${p.bestSet.assistance ? t('common.separator') + p.bestSet.assistance : ''}`
             : t('history.noData'),
         ),
         h(
@@ -110,8 +107,8 @@ export async function mountHistory(): Promise<void> {
                 'tr',
                 {},
                 h('td', {}, formatDate(s.date)),
-                h('td', {}, s.topWeightKg !== null ? `${formatKg(s.topWeightKg)} × ${s.topSetReps ?? '—'}` : `${s.topSetReps ?? '—'} ${t('history.reps')}`),
-                h('td', {}, s.topSetAssistance ?? '—'),
+                h('td', {}, s.topWeightKg !== null ? `${formatKg(s.topWeightKg)}${t('common.times')}${s.topSetReps ?? t('workout.noValue')}` : `${s.topSetReps ?? t('workout.noValue')} ${t('history.reps')}`),
+                h('td', {}, s.topSetAssistance ?? t('workout.noValue')),
                 h('td', {}, s.setCount),
               ),
             ),
@@ -136,7 +133,7 @@ export async function mountHistory(): Promise<void> {
             h(
               'span',
               { class: 'muted' },
-              `${formatDate(w.startedAt)} · ${formatDuration(w.elapsedMs)}${w.bodyweightKg !== null ? ` · ${formatKg(w.bodyweightKg)}` : ''}`,
+              `${formatDate(w.startedAt)}${t('common.separator')}${formatDuration(w.elapsedMs)}${w.bodyweightKg !== null ? `${t('common.separator')}${formatKg(w.bodyweightKg)}` : ''}`,
             ),
           ),
         )),

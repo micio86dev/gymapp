@@ -245,7 +245,7 @@ export async function mountWorkout(): Promise<void> {
   // Target from the routine, the note, and last time's values, shown above the set rows.
   function exerciseMeta(ex: ExerciseRow): HTMLElement {
     const target = routineForWorkout?.exercises.find((e) => e.name === ex.name);
-    const targetText = setsRepsLabel(target?.targetSets ?? null, target?.targetReps ?? null);
+    const targetText = setsRepsLabel(target?.targetSets ?? null, target?.targetReps ?? null, t('common.times'));
     const lines: HTMLElement[] = [];
     if (target) {
       lines.push(
@@ -261,7 +261,10 @@ export async function mountWorkout(): Promise<void> {
     }
     const note = ex.notes ?? target?.notes ?? null;
     if (note) lines.push(h('p', { class: 'muted exercise-note' }, note));
-    const last = previousSummary(ex.sets.map((_, i) => previousSetFor(history, ex.name, i)));
+    const last = previousSummary(
+      ex.sets.map((_, i) => previousSetFor(history, ex.name, i)),
+      { separator: t('common.separator'), times: t('common.times'), kg: t('unit.kg'), setPrefix: t('workout.setPrefix') },
+    );
     if (last) lines.push(h('p', { class: 'muted last-time' }, t('workout.lastTime', { values: last })));
     return h('div', { class: 'exercise-meta' }, ...lines);
   }
