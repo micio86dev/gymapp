@@ -39,7 +39,8 @@ body { min-height: 100dvh; padding-bottom: calc(84px + env(safe-area-inset-botto
 .topbar h1 { font-size: 22px; margin: 0; }
 
 .sync {
-  min-height: 40px;
+  /* A tappable control: at least 56 px high (touch target rule). */
+  min-height: 56px;
   max-width: 60%;
   padding: 6px 12px;
   border-radius: 999px;
