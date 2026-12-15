@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path';
 import * as schema from './schema';
 import { seedRoutines } from './seed';
 import { runRoutineRelease } from '../server/release';
+import { runCasaRoutines } from '../server/casa';
 
 export type Db = BetterSQLite3Database<typeof schema>;
 
@@ -39,6 +40,8 @@ export function getDb(): Db {
     // routine release runs once per database.
     seedRoutines(singleton.db);
     runRoutineRelease(singleton.db);
+    // Casa 1 and Casa 2 are created once, after the release, and are never retired by it.
+    runCasaRoutines(singleton.db);
   }
   return singleton.db;
 }
