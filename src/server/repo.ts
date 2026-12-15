@@ -400,3 +400,26 @@ export function exerciseNames(db: Db): string[] {
   for (const s of finishedSets(db)) names.add(s.exerciseName);
   return [...names].sort((a, b) => a.localeCompare(b));
 }
+
+// Retires every live routine whose name is not in `keepNames`, with its exercises. Soft deletes, so the
+// tombstones reach every device on its next pull and the routines do not come back. Returns how many were retired.
+export function retireRoutinesExcept(db: Db, keepNames: readonly string[]): number {
+  // One transaction: a crash never leaves a routine retired with its exercises still live.
+  return db.transaction(() => {
+    const keep = new Set(keepNames);
+    const live = db.select({ id: t.routines.id, name: t.routines.name }).from(t.routines).where(isNull(t.routines.deletedAt)).all();
+    let retired = 0;
+    for (const routine of live) {
+      if (keep.has(routine.name)) continue;
+      const exercises = db
+        .select({ id: t.routineExercises.id })
+        .from(t.routineExercises)
+        .where(and(eq(t.routineExercises.routineId, routine.id), isNull(t.routineExercises.deletedAt)))
+        .all();
+      for (const ex of exercises) softDelete(db, 'routineExercise', ex.id);
+      softDelete(db, 'routine', routine.id);
+      retired++;
+    }
+    return retired;
+  });
+}

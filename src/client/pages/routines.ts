@@ -2,6 +2,7 @@ import { getApp } from '../app';
 import { h, byId, toast } from '../dom';
 import { t } from '../i18n';
 import { parseSetCount } from '../../lib/numbers';
+import { duplicateItem, moveItem, parseTargetSets } from '../../lib/routine-drafts';
 import { ValidationError } from '../idb';
 import {
   deleteRoutine,
@@ -90,12 +91,34 @@ export async function mountRoutines(): Promise<void> {
             'div',
             { class: 'card editor-row' },
             h('strong', {}, d.name),
-            h('span', { class: 'muted' }, `${d.targetSets ?? '—'} × ${d.targetReps ?? '—'}`),
+            h(
+              'div',
+              { class: 'row wrap' },
+              h('label', { class: 'field' }, t('routines.sets'), h('input', {
+                type: 'number',
+                inputmode: 'numeric',
+                min: 1,
+                max: 50,
+                value: d.targetSets ?? '',
+                onchange: (e: Event) => {
+                  d.targetSets = parseTargetSets((e.target as HTMLInputElement).value);
+                },
+              })),
+              h('label', { class: 'field' }, t('routines.reps'), h('input', {
+                type: 'text',
+                value: d.targetReps ?? '',
+                maxlength: 20,
+                onchange: (e: Event) => {
+                  d.targetReps = (e.target as HTMLInputElement).value.trim() || null;
+                },
+              })),
+            ),
             h(
               'div',
               { class: 'row wrap' },
               h('button', { class: 'btn secondary', type: 'button', disabled: i === 0, onclick: () => move(i, -1), 'aria-label': t('routines.moveUp') }, '↑'),
               h('button', { class: 'btn secondary', type: 'button', disabled: i === drafts.length - 1, onclick: () => move(i, 1), 'aria-label': t('routines.moveDown') }, '↓'),
+              h('button', { class: 'btn secondary', type: 'button', onclick: () => duplicate(i), 'aria-label': t('routines.duplicateExercise') }, t('routines.duplicateExercise')),
               h('button', { class: 'btn danger', type: 'button', onclick: () => { drafts.splice(i, 1); paint(); }, 'aria-label': t('routines.removeExercise') }, '×'),
             ),
           ),
@@ -104,10 +127,17 @@ export async function mountRoutines(): Promise<void> {
       if (drafts.length === 0) list.append(h('p', { class: 'muted' }, t('today.noExercises')));
     }
 
+    // The copy has no id (see duplicateItem), so saving creates a separate exercise.
+    function duplicate(i: number): void {
+      replaceDrafts(duplicateItem(drafts, i));
+    }
+
     function move(i: number, delta: number): void {
-      const j = i + delta;
-      if (j < 0 || j >= drafts.length) return;
-      [drafts[i], drafts[j]] = [drafts[j], drafts[i]];
+      replaceDrafts(moveItem(drafts, i, delta));
+    }
+
+    function replaceDrafts(next: ExerciseDraft[]): void {
+      drafts.splice(0, drafts.length, ...next);
       paint();
     }
 

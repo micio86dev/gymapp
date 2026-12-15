@@ -111,13 +111,13 @@ describe('routines', () => {
       createRoutine(db, { id: seed.id, name: seed.name, exercises: seed.exercises });
     }
     const routines = listRoutines(db);
-    expect(routines.map((r) => r.name).sort()).toEqual(['Full body 1 trazioni', 'Full body 2 trazioni']);
-    const full1 = routines.find((r) => r.name === 'Full body 1 trazioni')!;
-    expect(full1.exercises).toHaveLength(6);
-    expect(full1.exercises[0]).toMatchObject({ name: 'Pull-ups', targetSets: 3, targetReps: '1' });
+    expect(routines.map((r) => r.name).sort()).toEqual(['Day 1', 'Day 2', 'Day 3']);
+    const day1 = routines.find((r) => r.name === 'Day 1')!;
+    expect(day1.exercises).toHaveLength(8);
+    expect(day1.exercises[0]).toMatchObject({ name: 'Pull-ups', targetSets: 3, targetReps: '1' });
 
-    deleteRoutine(db, full1.id);
-    expect(listRoutines(db).map((r) => r.id)).not.toContain(full1.id);
+    deleteRoutine(db, day1.id);
+    expect(listRoutines(db).map((r) => r.id)).not.toContain(day1.id);
   });
 
   it('keeps workouts when their routine is deleted', () => {
