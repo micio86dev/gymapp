@@ -46,15 +46,27 @@ export async function mountToday(): Promise<void> {
   }
 
   function routineCard(routine: RoutineRow, blocked: boolean): HTMLElement {
+    const sets = routine.exercises.reduce((sum, e) => sum + (e.targetSets ?? 0), 0);
     return h(
-      'div',
-      { class: 'card' },
-      h('strong', {}, routine.name),
-      h('span', { class: 'muted' }, routine.exercises.map((e) => e.name).join(' · ') || t('today.noExercises')),
+      'section',
+      { class: 'card routine-card' },
+      h('strong', { class: 'routine-name' }, routine.name),
+      h(
+        'span',
+        { class: 'muted' },
+        routine.exercises.length === 0
+          ? t('today.noExercises')
+          : t('home.summary', { exercises: routine.exercises.length, sets }),
+      ),
       h(
         'button',
-        { class: 'btn block', type: 'button', disabled: blocked, onclick: () => start(routine) },
+        { class: 'btn start block', type: 'button', disabled: blocked, onclick: () => start(routine) },
         t('today.start'),
+      ),
+      h(
+        'a',
+        { class: 'btn secondary block', href: `/routines?id=${encodeURIComponent(routine.id)}` },
+        t('routines.edit'),
       ),
     );
   }

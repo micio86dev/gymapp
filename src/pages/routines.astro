@@ -8,5 +8,10 @@ import Layout from '../layouts/Layout.astro';
 
 <script>
   import { mountRoutines } from '../client/pages/routines';
-  void mountRoutines();
+  // The routine list is the home page; this route only serves the editor (?id= or ?new=1).
+  if (!new URLSearchParams(location.search).has('id') && !new URLSearchParams(location.search).has('new')) {
+    location.replace('/');
+  } else {
+    void mountRoutines();
+  }
 </script>
