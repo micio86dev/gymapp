@@ -4,6 +4,7 @@ import { unlockAudio, requestNotifications } from '../alerts';
 import { loadRoutines, loadWorkouts, startWorkout, type RoutineRow, type WorkoutRow } from '../store';
 import { getActiveWorkoutId, saveClock, setActiveWorkoutId } from '../timers-store';
 import { workoutClockStart } from '../../lib/timers';
+import { currentStreak, pullUpBest, workoutsThisWeek } from '../../lib/summary';
 import { t } from '../i18n';
 import { toast } from '../dom';
 
@@ -11,11 +12,18 @@ export async function mountToday(): Promise<void> {
   const { db, engine } = await getApp();
   const root = byId('today');
 
+  // Until the first load finishes, show placeholders: never a blank screen or a false "no routines".
+  let loaded = false;
+
   async function render(): Promise<void> {
+    if (!loaded) root.replaceChildren(skeleton());
     const [routines, workouts, activeId] = await Promise.all([loadRoutines(db), loadWorkouts(db), getActiveWorkoutId(db)]);
+    loaded = true;
     const active = activeId ? workouts.find((w) => w.id === activeId && w.status === 'active') : undefined;
+    const now = Date.now();
     root.replaceChildren();
 
+    root.append(summaryCard(workouts, now));
     if (active) root.append(activeCard(active));
 
     root.append(h('h2', { class: 'section' }, t('today.routines')));
@@ -32,6 +40,28 @@ export async function mountToday(): Promise<void> {
         { class: 'btn secondary block', type: 'button', disabled: active !== undefined, onclick: () => start(null) },
         t('today.freeWorkout'),
       ),
+    );
+  }
+
+  function summaryCard(workouts: WorkoutRow[], now: number): HTMLElement {
+    const best = pullUpBest(workouts);
+    const chip = (label: string, value: string) => h('div', { class: 'chip' }, h('span', { class: 'label' }, label), h('strong', {}, value));
+    return h(
+      'section',
+      { class: 'summary', 'aria-label': t('home.summaryLabel') },
+      chip(t('home.week'), String(workoutsThisWeek(workouts, now))),
+      chip(t('home.streak'), String(currentStreak(workouts, now))),
+      chip(t('home.pullUpBest'), best === null ? t('home.pullUpNone') : String(best)),
+    );
+  }
+
+  function skeleton(): HTMLElement {
+    return h(
+      'div',
+      { class: 'stack', 'aria-busy': 'true', 'aria-label': t('home.loading') },
+      h('div', { class: 'skeleton summary-skeleton' }),
+      h('div', { class: 'skeleton card-skeleton' }),
+      h('div', { class: 'skeleton card-skeleton' }),
     );
   }
 
