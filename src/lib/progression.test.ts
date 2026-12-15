@@ -160,3 +160,22 @@ describe('parseMetric', () => {
     expect(parseMetric('')).toBeNull();
   });
 });
+
+describe('metric edge cases', () => {
+  const point = (workoutId: string, date: number, value: number) => ({ workoutId, date, value, basis: [] });
+
+  it('metricBest: a tie goes to the more recent session', () => {
+    const best = metricBest([point('old', 1, 80), point('new', 2, 80)]);
+    expect(best?.workoutId).toBe('new');
+  });
+
+  it('metricBest: is null when there are no points', () => {
+    expect(metricBest([])).toBeNull();
+  });
+
+  it('metricTrend: no percentage when the previous value is zero', () => {
+    const trend = metricTrend([point('a', 1, 0), point('b', 2, 12)]);
+    expect(trend?.delta).toBe(12);
+    expect(trend?.deltaPct).toBeNull();
+  });
+});

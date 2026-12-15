@@ -2,6 +2,8 @@
 // A completed set with reps counts even without a kg weight: band-assisted exercises are
 // recorded by band (assistance), and their history must still show the progression.
 
+import { exerciseKey } from './exercise-names';
+
 export interface HistorySet {
   exerciseName: string;
   workoutId: string;
@@ -34,8 +36,6 @@ export function estimated1RM(weightKg: number, reps: number): number {
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
-
-import { exerciseKey } from './exercise-names';
 
 // Completed sets with at least one rep for the exercise (name match ignores case, spacing and plural variants).
 export function countableSets(sets: HistorySet[], exerciseName: string): HistorySet[] {
