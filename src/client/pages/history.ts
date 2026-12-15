@@ -25,9 +25,13 @@ export async function mountHistory(): Promise<void> {
   const workouts = await loadWorkouts(db);
   if (workouts.length === 0) {
     // New device: history arrives with the first sync. Reload once it has landed.
-    const unsubscribe = engine.subscribe((s) => {
-      if (s.state === 'synced') {
-        unsubscribe();
+    // subscribe() calls the listener at once, so the handle is read only after it returns.
+    let reloading = false;
+    let unsubscribe: (() => void) | undefined;
+    unsubscribe = engine.subscribe((s) => {
+      if (s.state === 'synced' && !reloading) {
+        reloading = true;
+        unsubscribe?.();
         location.reload();
       }
     });

@@ -7,12 +7,12 @@ export function withNullDefaults<T extends object>(record: T): T {
   return out as T;
 }
 
-// Monotonic outbox sequence: millisecond clock times 1000 plus a rolling counter, so entries written in the
-// same millisecond still order by write. The clock is injected to keep the rule testable.
+// Strictly increasing outbox sequence: clock in milliseconds times 1000, never lower than the previous value.
+// Writes in the same millisecond (or after a clock step back) still get a larger number. The clock is injected.
 export function makeSequence(clock: () => number = () => Date.now()): () => number {
-  let counter = 0;
+  let last = 0;
   return () => {
-    counter = (counter + 1) % 1000;
-    return clock() * 1000 + counter;
+    last = Math.max(last + 1, clock() * 1000);
+    return last;
   };
 }

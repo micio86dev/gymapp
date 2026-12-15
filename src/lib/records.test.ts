@@ -22,6 +22,14 @@ describe('makeSequence', () => {
     expect(b).toBeGreaterThan(a);
   });
 
+  it('never goes backwards, even when the clock steps back', () => {
+    let now = 500;
+    const next = makeSequence(() => now);
+    const first = next();
+    now = 100;
+    expect(next()).toBeGreaterThan(first);
+  });
+
   it('a later clock tick always sorts after an earlier one', () => {
     let now = 100;
     const next = makeSequence(() => now);
