@@ -3,10 +3,12 @@ import {
   DEFAULT_REST_MS,
   formatDuration,
   restAddTime,
+  restCleared,
   restInit,
   restPause,
   restRemainingMs,
   restReset,
+  restRestartWith,
   restResume,
   restStart,
   restTick,
@@ -118,5 +120,58 @@ describe('formatDuration', () => {
     expect(formatDuration(0)).toBe('00:00');
     expect(formatDuration(125_900)).toBe('02:05');
     expect(formatDuration(3_723_000)).toBe('1:02:03');
+  });
+});
+
+describe('rest restart when a set completes while a timer runs', () => {
+  it('restarts a running 180 s countdown at 150 s, without a reset', () => {
+    const running = restStart(restInit(180_000), T0);
+    const elapsedNow = T0 + 20_000;
+    expect(restRemainingMs(running, elapsedNow)).toBe(160_000);
+
+    const restarted = restRestartWith(150_000, elapsedNow);
+    expect(restRemainingMs(restarted, elapsedNow)).toBe(150_000);
+    expect(restarted.status).toBe('running');
+  });
+
+  it('restarts a running 150 s countdown at 120 s', () => {
+    const running = restStart(restInit(150_000), T0);
+    const restarted = restRestartWith(120_000, T0 + 5_000);
+    expect(restRemainingMs(running, T0 + 5_000)).toBe(145_000);
+    expect(restRemainingMs(restarted, T0 + 5_000)).toBe(120_000);
+  });
+
+  it('drops the extra time and the fired alert of the previous countdown', () => {
+    const old = restAddTime(restStart(restInit(120_000), T0), T0 + 1, 30_000);
+    const fired = { ...old, alerted: true, status: 'finished' as const };
+    const restarted = restRestartWith(120_000, T0 + 130_000);
+    expect(restarted.extraMs).toBe(0);
+    expect(restarted.alerted).toBe(false);
+    expect(restRemainingMs(restarted, T0 + 130_000)).toBe(120_000);
+    expect(fired.alerted).toBe(true);
+  });
+
+  it('restarts a paused countdown at the new duration as well', () => {
+    const paused = restPause(restStart(restInit(180_000), T0), T0 + 10_000);
+    const restarted = restRestartWith(150_000, T0 + 12_000);
+    expect(restRemainingMs(restarted, T0 + 12_000)).toBe(150_000);
+  });
+});
+
+describe('rest timer carryover between workouts', () => {
+  it('a cleared rest timer is idle with full time, not the previous countdown', () => {
+    const previous = restStart(restInit(150_000), T0);
+    const cleared = restCleared(previous.durationMs);
+    expect(cleared.status).toBe('idle');
+    expect(cleared.segmentStartedAt).toBeNull();
+    expect(restRemainingMs(cleared, T0 + 60_000)).toBe(150_000);
+  });
+
+  it('a cleared timer never fires an alert for the earlier countdown', () => {
+    const previous = restStart(restInit(120_000), T0);
+    const cleared = restCleared(previous.durationMs);
+    // Even far past the old end time, nothing runs and nothing is alerted.
+    expect(restRemainingMs(cleared, T0 + 10 * 60_000)).toBe(120_000);
+    expect(cleared.alerted).toBe(false);
   });
 });

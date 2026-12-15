@@ -64,6 +64,17 @@ export function restReset(s: RestTimer): RestTimer {
   return restInit(s.durationMs);
 }
 
+// A completed set starts a new countdown with its own duration, even when one is already running or paused.
+// restStart keeps a running timer as it is, so it cannot be used for this: the old countdown would survive.
+export function restRestartWith(durationMs: number, now: number): RestTimer {
+  return { ...restInit(durationMs), status: 'running', segmentStartedAt: now };
+}
+
+// Idle timer with no countdown: used when a workout starts, finishes or is deleted, so no residual rest carries over.
+export function restCleared(durationMs: number = DEFAULT_REST_MS): RestTimer {
+  return restInit(durationMs);
+}
+
 // +30 s on the countdown, whatever its state. A finished timer starts a new countdown with the extra time.
 export function restAddTime(s: RestTimer, now: number, extraMs: number = REST_EXTRA_MS): RestTimer {
   if (s.status === 'finished') {

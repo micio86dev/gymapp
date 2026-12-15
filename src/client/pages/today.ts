@@ -11,7 +11,7 @@ import {
   type RoutineRow,
   type WorkoutRow,
 } from '../store';
-import { getActiveWorkoutId, saveClock, setActiveWorkoutId } from '../timers-store';
+import { clearRest, getActiveWorkoutId, saveClock, setActiveWorkoutId } from '../timers-store';
 import { workoutClockStart } from '../../lib/timers';
 import { currentStreak, pullUpBest, workoutsThisWeek } from '../../lib/summary';
 import {
@@ -214,6 +214,7 @@ export async function mountToday(): Promise<void> {
     try {
       const id = await startWorkout(db, routine);
       await saveClock(db, id, workoutClockStart(Date.now()));
+      await clearRest(db);
       await setActiveWorkoutId(db, id);
       void engine.sync();
       window.location.href = `/workout?id=${encodeURIComponent(id)}`;

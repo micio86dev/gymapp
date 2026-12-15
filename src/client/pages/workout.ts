@@ -26,6 +26,7 @@ import {
   type SetRow,
 } from '../store';
 import {
+  clearRest,
   loadClock,
   loadRestAndCheck,
   saveClock,
@@ -40,6 +41,7 @@ import {
   restRemainingMs,
   restReset,
   restResume,
+  restRestartWith,
   restStart,
   restTick,
   workoutClockFinish,
@@ -414,7 +416,8 @@ export async function mountWorkout(): Promise<void> {
       // Completing a set starts the rest countdown automatically, for this exercise's rest.
       unlockAudio();
       void requestNotifications();
-      rest = restStart({ ...rest, durationMs: await restMsFor(ex, s) }, Date.now());
+      // A new countdown even if one is running: the completed set's own rest replaces the old countdown.
+      rest = restRestartWith(await restMsFor(ex, s), Date.now());
       await saveRest(db, rest);
       tick();
     }
@@ -458,6 +461,7 @@ export async function mountWorkout(): Promise<void> {
     clock = finishedClock;
     await saveClock(db, id!, clock);
     await setActiveWorkoutId(db, null);
+    await clearRest(db);
     void engine.sync();
     window.location.href = '/';
   }
@@ -488,6 +492,7 @@ export async function mountWorkout(): Promise<void> {
     }
     void engine.sync();
     await setActiveWorkoutId(db, null);
+    await clearRest(db);
     window.location.href = '/';
   }
 
