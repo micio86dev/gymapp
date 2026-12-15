@@ -1,3 +1,4 @@
+import { backoffDelay, type SyncState } from '../lib/sync-state';
 import { ENTITY_SCHEMAS, pullResponseSchema, syncResponseSchema, type EntityName as SchemaEntity } from '../lib/schemas';
 import {
   ackOutbox,
@@ -12,7 +13,7 @@ import {
   type OutboxEntry,
 } from './idb';
 
-export type SyncState = 'offline' | 'pending' | 'syncing' | 'synced' | 'error' | 'signed-out' | 'idle';
+export type { SyncState };
 
 export interface SyncStatus {
   state: SyncState;
@@ -32,16 +33,12 @@ export interface SyncStatus {
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 const BATCH_SIZE = 100;
-const BACKOFF_BASE_MS = 5_000;
-const BACKOFF_MAX_MS = 5 * 60_000;
 // Statuses that mean the request itself is refused (bad body or record). Retrying the same body cannot help,
 // so the batch is split until the offending record is isolated.
 const REFUSED_STATUSES = new Set([400, 413, 422]);
 const ENTITIES: EntityName[] = ['routine', 'routineExercise', 'workout', 'workoutExercise', 'workoutSet'];
 
-export function backoffDelay(failures: number): number {
-  return Math.min(BACKOFF_BASE_MS * 2 ** Math.max(0, failures - 1), BACKOFF_MAX_MS);
-}
+export { backoffDelay };
 
 // Sync engine: flushes the outbox to POST /api/sync and pulls changes with GET /api/sync/pull.
 // Offline is not an error: entries stay queued and go out on the next run.
@@ -78,6 +75,13 @@ export class SyncEngine {
 
   getStatus(): SyncStatus {
     return this.status;
+  }
+
+  // Reads the queue and dead-letter counts from IndexedDB without any network call, so the indicator shows the real
+  // queue right after a reload (before the first run). Does nothing once a run has started or finished.
+  async prime(): Promise<void> {
+    if (this.running || this.status.state !== 'idle') return;
+    this.set(await this.counts());
   }
 
   private set(partial: Partial<SyncStatus>): void {

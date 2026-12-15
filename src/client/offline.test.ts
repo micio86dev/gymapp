@@ -122,6 +122,20 @@ describe('sync engine', () => {
     expect(await outboxCount(db)).toBe(1);
   });
 
+  it('after a reload, the queued and dead-letter counts are known before any sync runs, without fetching', async () => {
+    const db = await freshDb();
+    await putLocal(db, 'workout', workout('11111111-1111-4111-8111-111111111111'));
+    let fetched = false;
+    const engine = new SyncEngine(db, (async () => {
+      fetched = true;
+      throw new TypeError('must not fetch while priming');
+    }) as never, () => true);
+    await engine.prime();
+    expect(engine.getStatus().pending).toBe(1);
+    expect(engine.getStatus().state).toBe('idle');
+    expect(fetched).toBe(false);
+  });
+
   it('expired session: stops and asks the user to sign in, keeps the queue', async () => {
     const db = await freshDb();
     await putLocal(db, 'workout', workout('11111111-1111-4111-8111-111111111111'));

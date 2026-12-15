@@ -4,6 +4,7 @@
 import { openAppDb, getMeta } from './idb';
 import { SyncEngine, startAutoSync, type SyncStatus } from './sync';
 import { t, translateDom } from './i18n';
+import { syncDisplayFor, type SyncPrimaryLabel } from '../lib/sync-state';
 
 export interface AppContext {
   db: IDBDatabase;
@@ -17,34 +18,31 @@ export function getApp(): Promise<AppContext> {
     context = (async () => {
       const db = await openAppDb();
       const engine = new SyncEngine(db);
+      await engine.prime();
       return { db, engine };
     })();
   }
   return context;
 }
 
+const PRIMARY_KEYS = {
+  synced: 'sync.synced',
+  syncing: 'sync.syncing',
+  offline: 'sync.offline',
+  error: 'sync.error',
+  signedOut: 'sync.signedOut',
+} as const satisfies Record<Exclude<SyncPrimaryLabel, 'pending'>, string>;
+
+// One label per state (lib/sync-state decides which): Synced, Syncing, Pending changes (n), Offline, Sync error, or Sign-in needed.
+// The queue count is appended when it is not already the main label, so Offline with 3 queued reads "Offline · Pending changes (3)".
 function renderStatus(el: HTMLElement, s: SyncStatus): void {
-  const label = (() => {
-    switch (s.state) {
-      case 'idle':
-        return t('sync.ready');
-      case 'offline':
-        return t('sync.offline');
-      case 'pending':
-        return t('sync.pending', { count: s.pending });
-      case 'syncing':
-        return t('sync.syncing');
-      case 'synced':
-        return t('sync.synced');
-      case 'error':
-        return t('sync.error');
-      case 'signed-out':
-        return t('sync.signedOut');
-    }
-  })();
+  const d = syncDisplayFor(s);
+  const primary = d.primary === 'pending' ? t('sync.pending', { count: d.primaryCount ?? 0 }) : t(PRIMARY_KEYS[d.primary]);
+  const queued = d.queuedCount !== null ? t('sync.pending', { count: d.queuedCount }) : '';
+  const rejected = d.rejected > 0 ? t('sync.rejected', { count: d.rejected }) : '';
   el.dataset.state = s.state;
-  const rejected = s.rejected > 0 ? `${t('common.separator')}${t('sync.rejected', { count: s.rejected })}` : '';
-  el.textContent = label + rejected;
+  el.dataset.label = d.primary;
+  el.textContent = [primary, queued, rejected].filter((part) => part !== '').join(t('common.separator'));
 }
 
 // Boots the shell: sync indicator, automatic sync, service worker. Safe to call on every page.
