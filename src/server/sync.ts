@@ -117,6 +117,9 @@ export function writeRecord(db: Db, entity: EntityName, input: unknown): WriteRe
       return toResult(workoutExerciseSchema.safeParse(input), (r) => upsertWorkoutExercise(db, r));
     case 'workoutSet':
       return toResult(workoutSetSchema.safeParse(input), (r) => upsertWorkoutSet(db, r));
+    default:
+      // An entity the server does not know is refused as one invalid record, never as a thrown error.
+      return { status: 'invalid', id: '', error: 'unknown entity' };
   }
 }
 

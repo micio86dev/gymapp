@@ -18,4 +18,15 @@ describe('the sync upload response matches what the device expects', () => {
     expect(results.map((r) => r.entity)).toEqual(['routine', 'routine']);
     expect(results.map((r) => r.status)).toEqual(['applied', 'invalid']);
   });
+
+  it('an unknown entity is one invalid result and does not stop the valid ops in its batch', () => {
+    const db = fresh();
+    const results = applyOps(db, [
+      { entity: 'routine', record: { id: ROUTINE, name: 'Plan', notes: null, updatedAt: 1, deletedAt: null } },
+      { entity: 'workoutSett' as never, record: { id: '77777777-7777-4777-8777-777777777777' } },
+      { entity: 'routine', record: { id: '88888888-8888-4888-8888-888888888888', name: 'Other', notes: null, updatedAt: 1, deletedAt: null } },
+    ]);
+    expect(results.map((r) => r.status)).toEqual(['applied', 'invalid', 'applied']);
+    expect(results[1].error).toBe('unknown entity');
+  });
 });
