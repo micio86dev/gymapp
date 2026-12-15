@@ -2,6 +2,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { artFor, compactName, groupFor, ILLUSTRATION_FILES } from './exercise-art';
+import { CASA_ROUTINES } from '../server/casa';
+import { SEED_ROUTINES } from './seed-data';
 
 describe('artFor', () => {
   it('synonyms and case or spacing differences reach the same drawing', () => {
@@ -41,6 +43,44 @@ describe('artFor', () => {
     expect(groupFor('Triceps pushdown')).toBe('arms');
     expect(groupFor('Seated row')).toBe('back');
     expect(groupFor('Dumbbell bench press')).toBe('chest');
+  });
+});
+
+// Every exercise name used by the core routines (Casa 1, Casa 2, Day 1-3), taken from their definitions.
+const CORE_NAMES: string[] = [
+  ...new Set([
+    ...CASA_ROUTINES.flatMap((r) => r.exercises.map((e) => e.name)),
+    ...SEED_ROUTINES.flatMap((r) => r.exercises.map((e) => e.name)),
+  ]),
+];
+
+describe('core routine illustrations', () => {
+  it('reads the five routines (Casa 1, Casa 2, Day 1-3) and their exercise names', () => {
+    expect(CASA_ROUTINES.map((r) => r.name)).toEqual(['Casa 1', 'Casa 2']);
+    expect(SEED_ROUTINES.map((r) => r.name)).toEqual(['Day 1', 'Day 2', 'Day 3']);
+    expect(CORE_NAMES).toHaveLength(19);
+  });
+  it('every core exercise has its own bundled drawing, not the group fallback', () => {
+    const missing = CORE_NAMES.filter((n) => !artFor(n).exact);
+    expect(missing).toEqual([]);
+  });
+  it('every core exercise resolves to a same-site file that exists in public/exercises', () => {
+    const dir = join(process.cwd(), 'public', 'exercises');
+    for (const name of CORE_NAMES) {
+      const { src } = artFor(name);
+      expect(src, name).toMatch(/^\/exercises\/[a-z0-9-]+\.svg$/);
+      expect(existsSync(join(dir, src.replace('/exercises/', ''))), name).toBe(true);
+    }
+  });
+  it('no exercise name resolves to a remote URL', () => {
+    for (const name of [...CORE_NAMES, 'Band pull up', 'Leg press', 'Trazioni alla sbarra (Pull ups)']) {
+      expect(artFor(name).src, name).not.toMatch(/^[a-z]+:\/\//i);
+    }
+  });
+  it('history variants without a dedicated drawing get a muscle-group fallback', () => {
+    expect(artFor('Band pull up')).toEqual({ src: '/exercises/group-back.svg', group: 'back', exact: false });
+    expect(artFor('Leg press')).toEqual({ src: '/exercises/group-legs.svg', group: 'legs', exact: false });
+    expect(artFor('Trazioni alla sbarra (Pull ups)').exact).toBe(false);
   });
 });
 

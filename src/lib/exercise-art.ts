@@ -51,6 +51,13 @@ const SLUG_ENTRIES: Array<[string, string]> = [
   ['calfraise', 'standing-calf-raise'],
   ['seatedcalfraise', 'seated-calf-raise'],
   ['plank', 'plank'],
+  ['scapularpullups', 'scapular-pull-ups'],
+  ['deadhang', 'dead-hang'],
+  ['pushups', 'push-ups'],
+  ['pushup', 'push-ups'],
+  ['feetassistedpullups', 'feet-assisted-pull-ups'],
+  ['feetassistedpullup', 'feet-assisted-pull-ups'],
+  ['glutebridge', 'glute-bridge'],
   ['plancia', 'plank'],
 ];
 // A Map, not an object: names such as "constructor" must not hit Object.prototype.

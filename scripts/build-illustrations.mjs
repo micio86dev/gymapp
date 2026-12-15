@@ -112,6 +112,26 @@ const POSES = {
     p: { head: [36, 96], sh: [58, 104], hip: [120, 110], arms: [[[58, 146], [84, 146]]], legs: [[[140, 124], [178, 146]]] },
     eq: floor(20, 190),
   },
+  'scapular-pull-ups': {
+    p: { head: [100, 66], sh: [100, 88], hip: [100, 134], arms: [[[100, 56], [100, 24]]], legs: [[[106, 164], [102, FLOOR]]] },
+    eq: bar(30, 170, 20) + line([[124, 84], [124, 112]], ACCENT, 3, 'marker-end="url(#arr)"'),
+  },
+  'dead-hang': {
+    p: { head: [100, 64], sh: [100, 86], hip: [100, 134], arms: [[[100, 55], [100, 24]]], legs: [[[106, 164], [102, FLOOR]]] },
+    eq: bar(30, 170, 20),
+  },
+  'push-ups': {
+    p: { head: [40, 100], sh: [62, 108], hip: [128, 114], arms: [[[70, 150], [62, 186]]], legs: [[[156, 142], [176, 186]]] },
+    eq: floor(20, 190),
+  },
+  'feet-assisted-pull-ups': {
+    p: { head: [100, 64], sh: [100, 86], hip: [100, 134], arms: [[[76, 60], [90, 24]]], legs: [[[108, 156], [100, 180]]] },
+    eq: bar(30, 170, 20) + line([[76, 180], [124, 180]], MUTED, 8),
+  },
+  'glute-bridge': {
+    p: { head: [44, 168], sh: [64, 172], hip: [110, 120], arms: [[[80, 178], [98, 186]]], legs: [[[146, 150], [156, 186]]] },
+    eq: floor(20, 190),
+  },
 };
 
 // Group fallbacks: the standing figure with the worked area highlighted.
