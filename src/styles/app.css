@@ -187,7 +187,7 @@ label input, label select, label textarea { color: var(--text); }
 
 .table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .table th, .table td { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--surface-2); }
-.chart { width: 100%; height: auto; }
+.chart { width: 100%; max-width: 360px; height: auto; display: block; margin: 0 auto; overflow: visible; }
 .axis-label { fill: var(--muted); }
 .reasons { max-height: 260px; overflow: auto; padding-left: 18px; color: var(--muted); font-size: 14px; }
 .editor-row { grid-template-columns: 1fr; }
@@ -212,7 +212,7 @@ label input, label select, label textarea { color: var(--text); }
 /* Exercise illustration beside the exercise name */
 .exercise-head { display: flex; align-items: center; gap: 12px; }
 .exercise-head h3 { margin: 0; }
-.exercise-art { width: 72px; height: 72px; border-radius: 14px; flex: none; }
+.exercise-art { width: 72px; height: 72px; border-radius: 14px; flex: none; background: #52525b; box-shadow: inset 0 0 0 1px #71717a; }
 
 
 /* ---- Visual pass: dark athletic surfaces, clear focus, 360 px safe ---- */
@@ -262,6 +262,9 @@ input, select, textarea, img, svg { max-width: 100%; min-width: 0; }
 /* Exercise thumbnails on the home list and the routine editor. */
 .exercise-thumb {
   border-radius: 8px;
-  background: var(--surface-2);
+  /* Light plate behind the dark drawing: visible while the image loads, so the tile never reads as an empty dark box. */
+  background: #52525b;
+  box-shadow: inset 0 0 0 1px #71717a;
+  aspect-ratio: 1;
   flex-shrink: 0;
 }

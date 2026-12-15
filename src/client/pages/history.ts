@@ -25,7 +25,7 @@ const metricFrom = (value: string): ProgressionMetric => parseMetric(value) ?? M
 
 // Chart box in SVG units. Label positions and the plot box are computed in lib/chart, so they stay unit-tested.
 const CHART_LAYOUT: ChartLayout = { width: 320, height: 150, pad: 12, gutter: 30, dateRow: 18 };
-const AXIS_FONT_SIZE = 12; // Larger than the default 10: the chart scales down on phones.
+const AXIS_FONT_SIZE = 10; // SVG units: the chart is capped in width (app.css), so labels stay small and readable.
 
 // Simple line chart as inline SVG: one point per session.
 function chart(points: ChartPoint[]): SVGElement {
