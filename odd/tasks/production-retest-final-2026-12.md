@@ -13,14 +13,27 @@ Assumption A1 (S1): a set counts as unassisted best only when it is completed, h
 Assumption A2 (S2): synonyms are the explicit alias map only: "Band pull up" = "Band-assisted pull-ups"; "Chin up" / "Chin ups" = "Trazioni alla sbarra presa inversa (Chin ups)". Australian pull-ups, Pull-up negatives, Feet-assisted pull-ups, Trazioni assistite and "Trazioni al volto" (face pulls) stay separate.
 
 ## Tasks
-T1 | S1 | inline | pending | commit: -
-T2 | S2 | inline | pending | commit: -
-T3 | S3 | pending route | pending | commit: -
-T4 | S4 | inline | pending | commit: -
-T5 | S5 | inline | pending | commit: -
-T6 | S6 | inline (regression, full suite) | pending | commit: -
-T7 | S7 | inline (deploy after green) | pending | commit: -
+T1 | S1 | inline (RED 7 failing, GREEN 26/26) | done in code; header rule pending confirmation (Q1) | commit: 347e4bd
+T2 | S2 | inline (RED 6 failing, GREEN 23/23; browser check on scratch db) | done; Pike/Chin suggestions verified only by unit tests (scratch db has no such names) | commit: 8da7390, 45813be, 82a05b0
+T3 | S3 | inline (Writer not used: ~100 changed lines of drawing edits in one generator) | done: 6 pull-up drawings reviewed as PNG; contrast 2.3:1 -> ~5:1 for equipment | commit: 66513ae
+T4 | S4 | inline (verification only; the fix already landed in 2ea0a10) | done: --muted #a1a1aa gives 6.4:1 on #1f1f24 and 7.1:1 on #151518; app has NO light theme (color-scheme dark only), so light-theme contrast is not applicable | commit: 2ea0a10 (earlier)
+T5 | S5 | inline | automated: offline_flow.py 12/12 on scratch build (install metadata, SW, offline start, offline edits, refresh offline, reconnect exactly once), 360 px overflow 0 px. NOT done: real Android device, airplane mode (see manual steps) | commit: -
+T6 | S6 | regression | done: full vitest 362/362, typecheck, build; rest_timer_flow.py 9/9 (180 -> 150 -> 120 restarts, refresh, no carry-over) on scratch db with Day 1 rest values set in the scratch db only | commit: -
+T7 | S7 | deploy | BLOCKED on one decision (Q1 below). Branch is ready to merge; no push yet | commit: -
 
 ## Log
+Q1 (open, needs Alessandro): the pull-up header rule (assumption A1) counts a set as unassisted when it has no assistance and no recorded weight. In the real history, 2025 "Calisthenics" sessions (2025-03-10 to 2025-07-16) have such sets, the best being 9 reps on 2025-06-05 and 2025-06-12. The user said he has 1 clean unassisted pull-up today. Under A1 the header would show 9 as "Best unassisted" in production. Options: (a) keep A1 and show 9 with its date; (b) treat blank-weight 2025 sets as unknown, so the unassisted line shows none until a clean set is logged; (c) tell me the sets that are wrong and I will correct the rule. Deploy waits for this answer.
+L5 (2026-12-15, Android manual steps for Alessandro, not run here; no device available):
+  1. On the phone, open the production URL in Chrome and sign in.
+  2. Chrome menu (three dots) > Install app / Add to Home screen. Open it from the home screen icon; it should open without the browser bar.
+  3. Open Today, start Day 1 once while online, then close the app.
+  4. Turn on Airplane mode (Settings > Network > Airplane mode). Open the app from the icon. Expect Day 1, Casa 1 and Casa 2 to appear and Start to open a workout.
+  5. In the workout, tick a set and change its reps, then close the app completely (swipe it away) and reopen it while still offline. Expect the set and the value to be there.
+  6. Turn Airplane mode off, wait ~10 s. Expect the sync label to read Synced. In the history on the Mac, the set must appear once (not twice).
+  7. Report back: which step failed, and the label you saw on each screen.
+  Not claimed: none of steps 1-7 has run on a real Android device. Automated coverage is the Chromium offline flow (12/12) and the 360 px layout check only.
+L4 (2026-12-15, read-only evidence): the header rule matters for the real history: 45 kg x 12 is on 2025-09-06, weighted, so it is shown under "Best with weight or assistance" and not as unassisted. Other real names: "Band pull up" (7 sets with band-era reps 6-12), "Australian pull ups" (43), "Trazioni alla sbarra presa inversa (Chin ups)" (56), "Chin up hold", "Pull Up Hold", "Trazioni assistite" (2), "Trazioni al volto" (44, face pulls, not pull-ups).
+L3 (2026-12-15, e2e environment): the scratch server must run with a clean environment from a folder with no .env, plus a symlink to drizzle/ (migrations resolve from the working directory). The offline e2e expected 3 routines; the seed creates 5, so the expectation was corrected to 5. The rest e2e needed Day 1 rest values (180/150/120) set in the scratch db only, as its docstring describes; the production db has them.
+L2 (2026-12-15): scratch database only, never data/gymapp.db. Read-only queries touched data/gymapp.db-shm (WAL index), no data was written.
 L1 (user's original request, verbatim): the full "Fix the final low-severity issues found in the 2026-12-15 production retest, then deploy to Railway production. Preserve all history and keep Casa 1, Casa 2, Day 1, Day 2 and Day 3 exactly as saved." document, with its VERIFIED PASS list and five FIXES REQUIRED, quoted in S1-S7.
 L2 (2026-12-15, read-only evidence from data/gymapp.db): "Trazioni alla sbarra (Pull ups)" has 101 sets. Weighted sets 2021-2023 are 60-75 kg (likely bodyweight-era, unknown), 2025 Full body heavyduty has 33 kg x10, 19 kg x5, 0 kg x7 (July 2025), and the 45 kg x12 set on 2025-09-06 is also weighted. Calisthenics sessions 2025-03 to 2025-07 have no weight and 2-9 reps: the header would show 9 as unassisted best under A1. The user reports 1 clean pull-up today, so the history semantics must be confirmed, not assumed. Other real names: "Band pull up" (7 sets with band-era reps 6-12), "Australian pull ups" (43), "Trazioni alla sbarra presa inversa (Chin ups)" (56), "Chin up hold", "Pull Up Hold", "Trazioni assistite" (2), "Trazioni al volto" (44, face pulls, not pull-ups).
