@@ -1,0 +1,151 @@
+// Generates the exercise pictograms in public/exercises as SVG. Original artwork drawn from coordinates
+// in this file (no third-party images). Run: node scripts/build-illustrations.mjs
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const OUT = join(process.cwd(), 'public', 'exercises');
+const INK = '#e4e4e7';
+const MUTED = '#52525b';
+const ACCENT = '#22c55e';
+const FLOOR = 186;
+
+const line = (pts, stroke, width, extra = '') =>
+  `<polyline points="${pts.map((p) => p.join(',')).join(' ')}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+const dot = (c, r, stroke) => `<circle cx="${c[0]}" cy="${c[1]}" r="${r}" fill="${stroke}"/>`;
+
+// A figure: head, shoulder, hip, arms [elbow, hand][], legs [knee, foot][] (side view, lines with round caps).
+function figure(p, color = INK) {
+  return [
+    dot(p.head, 13, color),
+    line([p.sh, p.hip], color, 18),
+    ...p.arms.map((a) => line([p.sh, a[0], a[1]], color, 9)),
+    ...p.legs.map((l) => line([p.hip, l[0], l[1]], color, 11)),
+  ].join('\n  ');
+}
+
+const bar = (x1, x2, y) => line([[x1, y], [x2, y]], MUTED, 6) + [x1, x2].map((x) => dot([x, y], 6, MUTED)).join('');
+const bench = (pts) => line(pts, MUTED, 10);
+const seat = (x, y, w) => `<rect x="${x}" y="${y}" width="${w}" height="12" rx="6" fill="${MUTED}"/>`;
+const cable = (a, b) => line([a, b], ACCENT, 2.5);
+const band = (a, b) => line([a, b], ACCENT, 4, 'stroke-dasharray="6 4"');
+const floor = (x1 = 20, x2 = 180) => line([[x1, FLOOR + 4], [x2, FLOOR + 4]], MUTED, 3);
+
+// Standing base used by the group fallbacks and standing exercises.
+const STAND = {
+  head: [100, 38],
+  sh: [100, 64],
+  hip: [100, 116],
+  arms: [[[84, 92], [84, 118]]],
+  legs: [[[96, 150], [96, FLOOR]]],
+};
+
+const POSES = {
+  'pull-ups': {
+    p: { head: [100, 64], sh: [100, 86], hip: [100, 134], arms: [[[76, 60], [90, 24]]], legs: [[[108, 164], [104, FLOOR]]] },
+    eq: bar(30, 170, 20),
+  },
+  'band-assisted-pull-ups': {
+    p: { head: [100, 64], sh: [100, 86], hip: [100, 134], arms: [[[76, 60], [90, 24]]], legs: [[[108, 164], [104, FLOOR]]] },
+    eq: bar(30, 170, 20) + band([112, 22], [110, 156]),
+  },
+  'pull-up-negatives': {
+    p: { head: [100, 54], sh: [100, 80], hip: [100, 128], arms: [[[96, 50], [92, 22]]], legs: [[[106, 160], [102, FLOOR]]] },
+    eq: bar(30, 170, 20) + line([[60, 60], [60, 100]], ACCENT, 3, 'marker-end="url(#arr)"'),
+  },
+  'decline-chest-press': {
+    p: { head: [54, 124], sh: [70, 120], hip: [128, 134], arms: [[[74, 88], [74, 46]]], legs: [[[140, 150], [164, 168]]] },
+    eq: bench([[40, 130], [166, 168]]) + bar(56, 92, 44),
+  },
+  'dumbbell-bench-press': {
+    p: { head: [54, 116], sh: [70, 112], hip: [126, 116], arms: [[[70, 84], [70, 46]]], legs: [[[134, 140], [150, FLOOR]]] },
+    eq: bench([[44, 128], [160, 128]]) + bar(60, 80, 46),
+  },
+  'chest-press': {
+    p: { head: [54, 116], sh: [70, 112], hip: [126, 116], arms: [[[70, 84], [70, 46]]], legs: [[[134, 140], [150, FLOOR]]] },
+    eq: bench([[44, 128], [160, 128]]) + bar(60, 80, 46),
+  },
+  'cable-fly': {
+    p: { head: [100, 38], sh: [100, 64], hip: [100, 116], arms: [[[72, 84], [92, 100]], [[128, 84], [108, 100]]], legs: [[[94, 150], [94, FLOOR]], [[106, 150], [106, FLOOR]]] },
+    eq: cable([22, 14], [92, 100]) + cable([178, 14], [108, 100]) + dot([22, 14], 5, ACCENT) + dot([178, 14], 5, ACCENT),
+  },
+  'pec-deck-fly': {
+    p: { head: [100, 44], sh: [100, 70], hip: [100, 126], arms: [[[70, 80], [94, 80]], [[130, 80], [106, 80]]], legs: [[[138, 150], [140, FLOOR]]] },
+    eq: seat(78, 136, 50) + line([[80, 60], [80, 130]], MUTED, 8),
+  },
+  'reverse-grip-lat-pulldown': {
+    p: { head: [100, 70], sh: [100, 94], hip: [100, 138], arms: [[[70, 70], [82, 36]], [[130, 70], [118, 36]]], legs: [[[140, 138], [140, FLOOR]]] },
+    eq: bar(56, 144, 18) + cable([82, 18], [82, 36]) + cable([118, 18], [118, 36]) + seat(84, 146, 40),
+  },
+  'seated-leg-curl': {
+    p: { head: [100, 40], sh: [100, 66], hip: [100, 120], arms: [[[86, 96], [92, 120]]], legs: [[[150, 120], [128, 146]]] },
+    eq: seat(86, 128, 50) + line([[120, 148], [146, 148]], MUTED, 9),
+  },
+  'leg-extension': {
+    p: { head: [100, 40], sh: [100, 66], hip: [96, 120], arms: [[[86, 96], [88, 120]]], legs: [[[146, 120], [170, 120]]] },
+    eq: seat(84, 128, 50) + line([[150, 110], [170, 110]], MUTED, 9),
+  },
+  adductor: {
+    p: { head: [100, 40], sh: [100, 66], hip: [100, 120], arms: [[[86, 96], [88, 120]]], legs: [[[128, 124], [132, 172]], [[72, 124], [68, 172]]] },
+    eq: seat(84, 128, 32) + line([[96, 104], [104, 104]], MUTED, 9),
+  },
+  'standing-calf-raise': {
+    p: { ...STAND, legs: [[[96, 150], [98, 176]]] },
+    eq: line([[80, 182], [120, 182]], MUTED, 8),
+  },
+  'seated-calf-raise': {
+    p: { head: [100, 40], sh: [100, 66], hip: [100, 120], arms: [[[86, 96], [88, 120]]], legs: [[[140, 124], [140, 176]]] },
+    eq: seat(84, 128, 40) + line([[120, 118], [160, 118]], MUTED, 9),
+  },
+  'cable-curl': {
+    p: { ...STAND, arms: [[[84, 94], [102, 72]]] },
+    eq: cable([30, 184], [102, 72]),
+  },
+  'cable-pushdown': {
+    p: { ...STAND, arms: [[[84, 92], [96, 116]]] },
+    eq: cable([110, 0], [98, 116]),
+  },
+  'cable-french-press': {
+    p: { ...STAND, arms: [[[82, 42], [96, 18]]] },
+    eq: cable([104, 0], [96, 18]),
+  },
+  plank: {
+    p: { head: [36, 96], sh: [58, 104], hip: [120, 110], arms: [[[58, 146], [84, 146]]], legs: [[[140, 124], [178, 146]]] },
+    eq: floor(20, 190),
+  },
+};
+
+// Group fallbacks: the standing figure with the worked area highlighted.
+const GROUP_AREAS = {
+  shoulders: [[100, 68, 26]],
+  chest: [[100, 86, 20]],
+  back: [[100, 92, 22]],
+  arms: [[84, 104, 12], [116, 104, 12]],
+  core: [[100, 118, 18]],
+  legs: [[100, 150, 22]],
+  // No highlight: used when the exercise is not recognised.
+  general: [],
+};
+
+function svg(body, label) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="${label}">
+  <defs><marker id="arr" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="${ACCENT}"/></marker></defs>
+  <rect width="200" height="200" rx="28" fill="#151518"/>
+  ${body}
+</svg>
+`;
+}
+
+mkdirSync(OUT, { recursive: true });
+const written = [];
+for (const [slug, { p, eq }] of Object.entries(POSES)) {
+  const body = `${eq}\n  ${figure(p)}`;
+  writeFileSync(join(OUT, `${slug}.svg`), svg(body, slug));
+  written.push(`${slug}.svg`);
+}
+for (const [group, areas] of Object.entries(GROUP_AREAS)) {
+  const glow = areas.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${ACCENT}" fill-opacity="0.45"/>`).join('');
+  writeFileSync(join(OUT, `group-${group}.svg`), svg(`${floor(20, 180)}\n  ${glow}\n  ${figure(STAND)}`, group));
+  written.push(`group-${group}.svg`);
+}
+writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(written.map((f) => `/exercises/${f}`), null, 2) + '\n');
+console.log(`wrote ${written.length} illustrations`);

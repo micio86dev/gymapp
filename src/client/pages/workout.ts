@@ -1,7 +1,8 @@
 import { getApp } from '../app';
 import { h, byId, toast, svgEl } from '../dom';
 import { keepScreenOnDuringWorkout } from '../wake-lock';
-import { restProgress, togglePref, type AlertPrefs } from '../../lib/alert-prefs';
+import { ringOffset, togglePref, type AlertPrefs } from '../../lib/alert-prefs';
+import { artFor } from '../../lib/exercise-art';
 import { t } from '../i18n';
 import { clampRestSeconds, parseNumber } from '../../lib/numbers';
 import { ValidationError } from '../idb';
@@ -17,7 +18,6 @@ import {
   updateWorkout,
   type ExerciseRow,
   type SetRow,
-  type WorkoutRow,
 } from '../store';
 import {
   loadClock,
@@ -38,11 +38,9 @@ import {
   restStart,
   restTick,
   workoutClockFinish,
-  workoutClockInit,
   workoutClockPause,
   workoutClockResume,
   workoutClockRestore,
-  workoutClockStart,
   workoutElapsedMs,
   type RestTimer,
   type WorkoutClock,
@@ -211,7 +209,20 @@ export async function mountWorkout(): Promise<void> {
     return h(
       'section',
       { class: 'card exercise' },
-      h('h3', {}, ex.name),
+      h(
+        'div',
+        { class: 'exercise-head' },
+        h('img', {
+          class: 'exercise-art',
+          src: artFor(ex.name).src,
+          alt: t('art.alt', { exercise: ex.name }),
+          width: 72,
+          height: 72,
+          loading: 'lazy',
+          decoding: 'async',
+        }),
+        h('h3', {}, ex.name),
+      ),
       h(
         'div',
         { class: 'set-head' },
@@ -256,7 +267,7 @@ export async function mountWorkout(): Promise<void> {
     const weight = h('input', {
       type: 'text',
       inputmode: 'decimal',
-      'aria-label': `${t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.weight') })}`,
+      'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.weight') }),
       value: s.weightKg ?? '',
       // Saved while typing: a refresh mid-set keeps every digit. No re-render, so focus stays put.
       oninput: (e: Event) => editSet(s, { weightKg: parseNumber((e.target as HTMLInputElement).value) }),
@@ -264,14 +275,14 @@ export async function mountWorkout(): Promise<void> {
     const reps = h('input', {
       type: 'text',
       inputmode: 'numeric',
-      'aria-label': `${t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.reps') })}`,
+      'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.reps') }),
       value: s.reps ?? '',
       oninput: (e: Event) => editSet(s, { reps: parseNumber((e.target as HTMLInputElement).value) }),
     }) as HTMLInputElement;
     const band = h('input', {
       type: 'text',
       placeholder: t('workout.bandPlaceholder'),
-      'aria-label': `${t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.band') })}`,
+      'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.band') }),
       value: s.assistance ?? '',
       oninput: (e: Event) => {
         const v = (e.target as HTMLInputElement).value.trim();
@@ -284,23 +295,23 @@ export async function mountWorkout(): Promise<void> {
         class: `check ${s.completed ? 'on' : ''}`,
         type: 'button',
         'aria-pressed': s.completed ? 'true' : 'false',
-        'aria-label': `${t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.done') })}`,
+        'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.done') }),
         onclick: () => completeSet(s),
       },
-      s.completed ? '✓' : '',
+      s.completed ? t('glyph.done') : '',
     );
     const remove = h(
       'button',
       {
         class: 'icon danger',
         type: 'button',
-        'aria-label': `${t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.delete') })}`,
+        'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.delete') }),
         onclick: () => mutate(async () => {
           await deleteSet(db, s);
           await reload();
         }),
       },
-      '×',
+      t('glyph.remove'),
     );
     return h('div', { class: 'set-row' }, h('span', { class: 'idx' }, index + 1), weight, reps, band, done, remove);
   }
@@ -346,20 +357,31 @@ export async function mountWorkout(): Promise<void> {
     const now = Date.now();
     clock = workoutClockFinish(clock, now);
     await saveClock(db, id!, clock);
-    await mutate(() =>
-      updateWorkout(db, workout!, {
+    try {
+      await updateWorkout(db, workout!, {
         status: 'finished',
         endedAt: now,
         elapsedMs: workoutElapsedMs(clock, now),
-      }),
-    );
+      });
+    } catch (err) {
+      // Not saved: the workout stays active so the user can retry, instead of leaving it half closed.
+      toast(err instanceof ValidationError ? t('error.invalidValue') : t('error.couldNotSave'));
+      return;
+    }
     await setActiveWorkoutId(db, null);
     void engine.sync();
     window.location.href = '/';
   }
 
   async function removeWorkout(): Promise<void> {
-    await mutate(() => deleteWorkout(db, workout!));
+    try {
+      await deleteWorkout(db, workout!);
+    } catch {
+      // Not deleted: stay on the workout and say so, instead of sending the user away as if it worked.
+      toast(t('error.couldNotSave'));
+      return;
+    }
+    void engine.sync();
     await setActiveWorkoutId(db, null);
     window.location.href = '/';
   }
@@ -402,7 +424,7 @@ export async function mountWorkout(): Promise<void> {
     }
     const remaining = restRemainingMs(rest, now);
     restEl.textContent = formatDuration(remaining);
-    ringArc.setAttribute('stroke-dashoffset', String(RING_C * (1 - restProgress(remaining, rest.durationMs + rest.extraMs))));
+    ringArc.setAttribute('stroke-dashoffset', String(ringOffset(remaining, rest.durationMs + rest.extraMs, RING_C)));
     restPrimary.textContent =
       rest.status === 'running' ? t('workout.pause') : rest.status === 'paused' ? t('workout.resume') : t('workout.startRest');
     restPlus.disabled = false;

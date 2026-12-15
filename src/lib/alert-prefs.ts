@@ -50,3 +50,8 @@ export function alertChannels(prefs: AlertPrefs, permission: NotificationPermiss
 export function togglePref(prefs: AlertPrefs, key: keyof AlertPrefs): AlertPrefs {
   return { ...prefs, [key]: !prefs[key] };
 }
+
+// stroke-dashoffset for the rest ring: 0 when the ring is full, the full circumference when it is empty.
+export function ringOffset(remainingMs: number, totalMs: number, circumference: number): number {
+  return circumference * (1 - restProgress(remainingMs, totalMs));
+}

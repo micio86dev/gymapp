@@ -205,3 +205,8 @@ label input, label select, label textarea { color: var(--text); }
 .rest-ring { width: 64px; height: 64px; transform: rotate(-90deg); flex: none; }
 .rest-ring circle { transition: stroke-dashoffset 0.25s linear; }
 @media (prefers-reduced-motion: reduce) { .rest-ring circle { transition: none; } }
+
+/* Exercise illustration beside the exercise name */
+.exercise-head { display: flex; align-items: center; gap: 12px; }
+.exercise-head h3 { margin: 0; }
+.exercise-art { width: 72px; height: 72px; border-radius: 14px; flex: none; }

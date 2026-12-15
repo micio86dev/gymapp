@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertChannels, DEFAULT_ALERT_PREFS, parseAlertPrefs, restProgress, togglePref } from './alert-prefs';
+import { alertChannels, DEFAULT_ALERT_PREFS, parseAlertPrefs, restProgress, ringOffset, togglePref } from './alert-prefs';
 
 describe('parseAlertPrefs', () => {
   it('uses the defaults for a missing or malformed value', () => {
@@ -63,5 +63,13 @@ describe('togglePref', () => {
   });
   it('flipping twice returns to the start', () => {
     expect(togglePref(togglePref(DEFAULT_ALERT_PREFS, 'vibrate'), 'vibrate')).toEqual(DEFAULT_ALERT_PREFS);
+  });
+});
+
+describe('ringOffset', () => {
+  it('is zero when the rest is full and the whole circumference when it is empty', () => {
+    expect(ringOffset(120_000, 120_000, 100)).toBe(0);
+    expect(ringOffset(0, 120_000, 100)).toBe(100);
+    expect(ringOffset(60_000, 120_000, 100)).toBe(50);
   });
 });
