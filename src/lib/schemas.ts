@@ -310,3 +310,8 @@ export const apiTokenCreatedSchema = z.object({
   name: z.string(),
   token: z.string().min(1),
 });
+
+// Rows the duplicate-name report reads from a database: one per stored spelling, with its live set count.
+export const exerciseSpellingRowsSchema = z.array(
+  z.object({ name: z.string().max(200), sets: z.number().int().nonnegative() }),
+);

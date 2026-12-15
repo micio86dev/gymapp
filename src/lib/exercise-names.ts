@@ -13,7 +13,10 @@ const ALIASES: Readonly<Record<string, string>> = {
 export function exerciseKey(name: string): string {
   // Letters and digits only: case, spaces, hyphens and punctuation do not matter.
   const key = name.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/ups$/, 'up');
-  return ALIASES[key] ?? key;
+  // A name with no Latin letters or digits keeps its own text, so two such names are not merged.
+  if (key === '') return name.trim().toLowerCase();
+  // Own properties only: a name such as "constructor" must not reach Object.prototype.
+  return Object.hasOwn(ALIASES, key) ? ALIASES[key] : key;
 }
 
 export interface ExerciseGroup {
@@ -41,4 +44,59 @@ export function exerciseGroups(names: readonly string[]): ExerciseGroup[] {
     return { key, label, names: [...entry.names].sort() };
   });
   return groups.sort((a, b) => a.label.localeCompare(b.label));
+}
+
+// A name the user is about to add that is a near duplicate of a name already in the history: the spelling used most
+// often for that exercise. Null when the name is new, or already spelled exactly like a known one.
+export function nearDuplicateOf(name: string, knownNames: readonly string[]): string | null {
+  const key = exerciseKey(name);
+  if (key === '') return null;
+  if (knownNames.includes(name)) return null;
+  const group = exerciseGroups(knownNames).find((g) => g.key === key);
+  return group ? group.label : null;
+}
+
+export interface SpellingCount {
+  name: string;
+  sets: number;
+}
+
+export interface DuplicateReport {
+  // Number of distinct exercises (after matching) and of stored spellings.
+  exerciseCount: number;
+  spellingCount: number;
+  // Groups with more than one spelling, most sets first.
+  groups: ExerciseGroup[];
+  setsBySpelling: Map<string, number>;
+}
+
+// Builds the duplicate report from per-spelling set counts. Pure: the database is read by the caller.
+export function duplicateReport(rows: readonly SpellingCount[]): DuplicateReport {
+  const occurrences = rows.flatMap((r) => (r.sets > 0 ? Array.from({ length: r.sets }, () => r.name) : [r.name]));
+  const groups = exerciseGroups(occurrences);
+  const setsBySpelling = new Map(rows.map((r) => [r.name, r.sets]));
+  return {
+    exerciseCount: groups.length,
+    spellingCount: rows.length,
+    groups: groups.filter((g) => g.names.length > 1).sort((a, b) => setsOf(b, setsBySpelling) - setsOf(a, setsBySpelling)),
+    setsBySpelling,
+  };
+}
+
+function setsOf(group: ExerciseGroup, setsBySpelling: Map<string, number>): number {
+  return group.names.reduce((sum, name) => sum + (setsBySpelling.get(name) ?? 0), 0);
+}
+
+// The report as lines of text, for the command line. Pure, so the output is tested.
+export function formatDuplicateReport(report: DuplicateReport): string[] {
+  const lines = [
+    `Exercise names: ${report.spellingCount} spellings, ${report.exerciseCount} exercises.`,
+    `Near-duplicate groups: ${report.groups.length}.`,
+  ];
+  for (const g of report.groups) {
+    lines.push('', `${g.label}  (key ${g.key})`);
+    for (const name of g.names) lines.push(`  - "${name}": ${report.setsBySpelling.get(name) ?? 0} sets`);
+  }
+  lines.push('', 'No data was changed. Names are matched by key in the history and records, so nothing needs merging to read them together.');
+  return lines;
 }

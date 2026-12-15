@@ -43,6 +43,7 @@ export const es: Record<MessageKey, string> = {
   'workout.addSet': '+ Añadir serie',
   'workout.emptyHint': 'Añade un ejercicio abajo para empezar a registrar series.',
   'workout.delete': 'Eliminar entrenamiento',
+  'workout.useExisting': 'Mismo ejercicio que "{name}": se añade con ese nombre',
   'workout.setHeaderNumber': '#',
   'workout.setHeaderKg': 'kg',
   'workout.setHeaderReps': 'reps',

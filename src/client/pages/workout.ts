@@ -4,6 +4,7 @@ import { keepScreenOnDuringWorkout } from '../wake-lock';
 import { ringOffset, togglePref, type AlertPrefs } from '../../lib/alert-prefs';
 import { artFor } from '../../lib/exercise-art';
 import { lastCompletedSet, nextPendingExercise, previousSetFor } from '../../lib/workout-assist';
+import { nearDuplicateOf } from '../../lib/exercise-names';
 import { t } from '../i18n';
 import { clampRestSeconds, parseNumber } from '../../lib/numbers';
 import { readOne, ValidationError, type SyncRecord } from '../idb';
@@ -427,10 +428,17 @@ export async function mountWorkout(): Promise<void> {
   }
 
   async function addEx(): Promise<void> {
-    const name = newExerciseInput.value.trim();
-    if (!name) return;
-    newExerciseInput.value = '';
+    const typed = newExerciseInput.value.trim();
+    if (!typed) return;
+    // A near duplicate of an exercise already in the history uses that spelling, and the user is told so:
+    // no second spelling of the same exercise is created silently.
+    const known = (await loadWorkouts(db)).flatMap((w) => w.exercises.map((e) => e.name));
+    const near = nearDuplicateOf(typed, known);
+    const name = near ?? typed;
+    // The typed name stays in the box until the save succeeds, so a failed save does not lose it.
     await mutate(() => addExercise(db, workout!, name));
+    newExerciseInput.value = '';
+    if (near) toast(t('workout.useExisting', { name: near }));
     await reload();
   }
 

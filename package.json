@@ -10,6 +10,7 @@
     "test": "vitest run",
     "seed": "tsx src/db/seed-cli.ts",
     "import:gymday": "tsx scripts/import-gymday.ts",
+    "report:exercises": "tsx scripts/exercise-name-report.ts",
     "check:gymday": "tsx scripts/gymday-check.ts",
     "hash-password": "tsx scripts/hash-password.ts",
     "token": "tsx scripts/create-token.ts",
