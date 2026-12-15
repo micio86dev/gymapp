@@ -251,28 +251,34 @@ export async function startWorkout(db: IDBDatabase, routine: RoutineRow | null):
     });
     const count = re.targetSets ?? 1;
     for (let s = 0; s < count; s++) {
-      await addSetLocal(db, workoutId, exId, null);
+      await addSetLocal(db, workoutId, exId);
     }
   }
   return workoutId;
 }
 
-export async function addExercise(db: IDBDatabase, workout: WorkoutRow, name: string): Promise<void> {
-  await putLocal(db, 'workoutExercise', {
-    id: newId(),
-    workoutId: workout.id,
-    name: name.trim(),
-    position: workout.exercises.length,
-    notes: null,
-    deletedAt: null,
-    updatedAt: 0,
+// The position is read inside the write queue, so two quick taps get two positions, not the same one.
+export function addExercise(db: IDBDatabase, workout: WorkoutRow, name: string): Promise<void> {
+  return inWriteOrder(async () => {
+    const current = await loadWorkout(db, workout.id);
+    await putLocal(db, 'workoutExercise', {
+      id: newId(),
+      workoutId: workout.id,
+      name: name.trim(),
+      position: current?.exercises.length ?? 0,
+      notes: null,
+      deletedAt: null,
+      updatedAt: 0,
+    });
   });
 }
 
 // New sets copy weight, reps and band from the previous set: the usual gym flow.
-async function addSetLocal(db: IDBDatabase, workoutId: string, workoutExerciseId: string, prev: SetRow | null): Promise<void> {
+// Runs inside the write queue: the position and the copied values come from the stored sets at write time.
+async function addSetLocal(db: IDBDatabase, workoutId: string, workoutExerciseId: string): Promise<void> {
   const current = (await loadWorkout(db, workoutId))?.exercises.find((e) => e.id === workoutExerciseId);
   const position = current?.sets.length ?? 0;
+  const prev = current?.sets.at(-1) ?? null;
   await putLocal(db, 'workoutSet', {
     id: newId(),
     workoutId,
@@ -291,8 +297,8 @@ async function addSetLocal(db: IDBDatabase, workoutId: string, workoutExerciseId
   });
 }
 
-export async function addSet(db: IDBDatabase, workoutId: string, exercise: ExerciseRow): Promise<void> {
-  await addSetLocal(db, workoutId, exercise.id, exercise.sets.at(-1) ?? null);
+export function addSet(db: IDBDatabase, workoutId: string, exercise: ExerciseRow): Promise<void> {
+  return inWriteOrder(() => addSetLocal(db, workoutId, exercise.id));
 }
 
 // Edits to the device store run one at a time. A read-merge-write is two transactions, so without this

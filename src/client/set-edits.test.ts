@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { openAppDb, putLocal, readAll, type SyncRecord } from './idb';
-import { deleteSet, loadWorkout, restoreJson, toggleSetDone, updateSet, type SetRow } from './store';
+import { addSet, deleteSet, loadWorkout, restoreJson, toggleSetDone, updateSet, type SetRow } from './store';
 import { ImportError } from '../lib/csv';
 
 let dbCounter = 0;
@@ -80,5 +80,15 @@ describe('editing a set', () => {
     const snapshot = await seed(db);
     await Promise.all([updateSet(db, snapshot, { reps: 4 }), deleteSet(db, snapshot)]);
     expect((await storedSet(db)).deletedAt).not.toBeNull();
+  });
+
+  it('two quick taps on add set give two sets with different positions', async () => {
+    const db = await freshDb();
+    await seed(db);
+    const workout = (await loadWorkout(db, WORKOUT))!;
+    const exercise = workout.exercises[0];
+    await Promise.all([addSet(db, WORKOUT, exercise), addSet(db, WORKOUT, exercise)]);
+    const positions = (await loadWorkout(db, WORKOUT))!.exercises[0].sets.map((x) => x.position).sort();
+    expect(positions).toEqual([0, 1, 2]);
   });
 });

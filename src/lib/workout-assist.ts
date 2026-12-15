@@ -54,8 +54,9 @@ export function nextPendingExercise(exercises: readonly AssistExercise[]): Assis
   return exercises.find((ex) => ex.sets.some((s) => !s.completed)) ?? null;
 }
 
-// The most recently completed set: the last exercise with a completed set, and its last completed set.
-// This is what "undo last set" un-completes. Null when no set is completed.
+// The last completed set in list order: the last exercise with a completed set, and its highest-position
+// completed set. Sets carry no completion time, so this is the order they appear on screen, not the order
+// they were ticked. "Undo last set" un-completes it. Null when no set is completed.
 export function lastCompletedSet(exercises: readonly AssistExercise[]): AssistSet | null {
   for (let i = exercises.length - 1; i >= 0; i--) {
     const done = exercises[i].sets.filter((s) => s.completed).sort((a, b) => b.position - a.position);
