@@ -286,3 +286,20 @@ export const importRowSchema = importSetDraftSchema.extend({
 // Session cookie and API token shapes, checked before any hashing or database lookup.
 export const sessionCookieSchema = z.string().min(20).max(200);
 export const apiTokenSchema = z.string().regex(/^gym_[A-Za-z0-9_-]{20,200}$/);
+
+// Token management responses from /api/tokens (browser session only). The hash is never sent.
+export const apiTokenListSchema = z.object({
+  tokens: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      createdAt: z.number(),
+      revokedAt: z.number().nullable(),
+    }),
+  ),
+});
+
+export const apiTokenCreatedSchema = z.object({
+  name: z.string(),
+  token: z.string().min(1),
+});

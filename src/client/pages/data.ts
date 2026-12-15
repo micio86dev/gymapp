@@ -6,6 +6,7 @@ import { ImportError, planGymDayImport, toExportRows, toGymDayCsv, type ImportPl
 import { planGymDayBackupImport } from '../../lib/gymday-backup';
 import { applyImport, existingSetKeys, exportJson, loadWorkouts, restoreJson } from '../store';
 import { backupSchema } from '../../lib/schemas';
+import { apiTokensSection } from './tokens';
 import type { BackupLabels } from '../../lib/gymday-backup';
 
 // Labels the backup importer stores with each row, in the user's language.
@@ -198,6 +199,7 @@ export async function mountData(): Promise<void> {
       h('button', { class: 'btn secondary block', type: 'button', onclick: exportCsv }, t('data.exportCsv')),
     ),
     h('section', { class: 'card' }, h('label', {}, t('data.language'), languageSelect)),
+    apiTokensSection(),
     h('section', { class: 'card' }, h('button', { class: 'btn danger block', type: 'button', onclick: signOut }, t('data.signOut'))),
   );
 }

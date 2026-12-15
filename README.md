@@ -97,11 +97,15 @@ Run the local check on your own export; the counts are printed, not the data:
 npm run import:gymday -- /path/to/export.csv
 ```
 
+Retiring the old routines (run once, after a backup of the database): `npm run retire:routines` soft-deletes every routine except Day 1, Day 2 and Day 3, with their exercises. Other devices receive the deletions on their next sync.
+
 Expected for the Gym Day CSV export used in v1 testing: 13,413 data rows, 13,413 imported, 0 skipped, 0 duplicates, 577 distinct workout dates, 120 exercises. Re-importing the same file: 0 imported, 13,413 duplicates.
 
 ## Muse API
 
 Authenticate with `Authorization: Bearer gym_...`. The same routes accept the browser session cookie.
+
+**Creating a token:** open **Data → API tokens (Muse)**, name it, and create it. The token is shown once; copy it then. The server stores only its SHA-256 hash. Revoke a token there at any time. Token management needs a browser session: a token cannot create or list tokens.
 
 | Method | Path | Notes |
 | --- | --- | --- |
