@@ -6,7 +6,7 @@ import { artFor } from '../../lib/exercise-art';
 import { lastCompletedSet, nextPendingExercise, previousSetFor } from '../../lib/workout-assist';
 import { t } from '../i18n';
 import { clampRestSeconds, parseNumber } from '../../lib/numbers';
-import { ValidationError } from '../idb';
+import { readOne, ValidationError, type SyncRecord } from '../idb';
 import { alertRestFinished, loadAlertPrefs, requestNotifications, saveAlertPrefs, unlockAudio } from '../alerts';
 import { restMsForSet, routineRestSecondsFor } from '../../lib/rest';
 import { previousSummary, setsRepsLabel } from '../../lib/workout-assist';
@@ -401,8 +401,10 @@ export async function mountWorkout(): Promise<void> {
   }
 
   // The rest for a set comes from its routine exercise (same name in the routine), else band or default.
+  // The band is read from storage: it may have been typed after this row was drawn, so the row's copy can be stale.
   async function restMsFor(ex: ExerciseRow, s: SetRow): Promise<number> {
-    return restMsForSet({ routineRestSeconds: routineRestSecondsFor(routineForWorkout, ex.name), band: s.assistance });
+    const stored = await readOne<SyncRecord & SetRow>(db, 'workoutSets', s.id);
+    return restMsForSet({ routineRestSeconds: routineRestSecondsFor(routineForWorkout, ex.name), band: (stored ?? s).assistance });
   }
 
   async function completeSet(ex: ExerciseRow, s: SetRow): Promise<void> {
