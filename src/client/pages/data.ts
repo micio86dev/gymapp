@@ -54,7 +54,8 @@ async function planFromFile(file: File, keys: Set<string>): Promise<ImportPlan |
     const zip = await JSZip.loadAsync(file);
     const entry = zip.file('WorkoutSession.json');
     if (!entry) throw new ImportError('no_session_file');
-    return planGymDayBackupImport(JSON.parse(await entry.async('string')), keys, backupLabels());
+    const session = JSON.parse(await entry.async('string')) as unknown;
+    return planGymDayBackupImport(session, keys, backupLabels());
   }
   const text = await file.text();
   if (name.endsWith('.json')) {
@@ -70,6 +71,7 @@ export async function mountData(): Promise<void> {
   const root = byId('data');
   let pendingFile: File | null = null;
   let pendingPlan: ImportPlan | null = null;
+  let importing = false;
 
   const preview = h('div', { class: 'stack' });
   const fileInput = h('input', {
@@ -123,20 +125,32 @@ export async function mountData(): Promise<void> {
   }
 
   async function importNow(): Promise<void> {
-    if (!pendingPlan) return;
-    const result = await applyImport(db, pendingPlan);
-    toast(t('data.importDone', { workouts: result.workoutsCreated, sets: result.setsAdded }));
-    pendingPlan = null;
-    preview.replaceChildren();
-    fileInput.value = '';
-    void engine.sync();
+    if (!pendingPlan || importing) return;
+    // Guard against a second tap while the first apply is still running.
+    importing = true;
+    const plan = pendingPlan;
+    try {
+      const result = await applyImport(db, plan);
+      toast(t('data.importDone', { workouts: result.workoutsCreated, sets: result.setsAdded }));
+      pendingPlan = null;
+      preview.replaceChildren();
+      fileInput.value = '';
+      void engine.sync();
+    } finally {
+      importing = false;
+    }
   }
 
   async function restore(): Promise<void> {
     if (!pendingFile) return;
-    const result = await restoreJson(db, await pendingFile.text());
-    toast(t('data.restoreResult', { ...result }));
-    void engine.sync();
+    try {
+      const result = await restoreJson(db, await pendingFile.text());
+      toast(t('data.restoreResult', { ...result }));
+      void engine.sync();
+    } catch (err) {
+      // A bad backup must say so; it is never applied partly silently.
+      toast(importMessage(err));
+    }
   }
 
   function download(name: string, text: string, type: string): void {

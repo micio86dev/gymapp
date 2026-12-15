@@ -10,6 +10,7 @@ import {
   deleteSet,
   deleteWorkout,
   loadWorkout,
+  toggleSetDone,
   updateSet,
   updateWorkout,
   type ExerciseRow,
@@ -38,6 +39,7 @@ import {
   workoutClockInit,
   workoutClockPause,
   workoutClockResume,
+  workoutClockRestore,
   workoutClockStart,
   workoutElapsedMs,
   type RestTimer,
@@ -62,14 +64,7 @@ export async function mountWorkout(): Promise<void> {
   const isActive = workout.status === 'active';
 
   // Workout clock: stored per workout; rebuilt from the workout record if the meta entry is missing.
-  let clock: WorkoutClock = (await loadClock(db, id)) ?? {
-    ...workoutClockInit(),
-    status: isActive ? 'running' : 'finished',
-    startedAt: workout.startedAt,
-    segmentStartedAt: isActive ? Date.now() : null,
-    accumulatedMs: workout.elapsedMs,
-    endedAt: workout.endedAt,
-  };
+  let clock: WorkoutClock = (await loadClock(db, id)) ?? workoutClockRestore(workout);
 
   // Rest timer is device-wide. Restored from storage and checked for an alert that came due while away.
   const restLoaded = await loadRestAndCheck(db);
@@ -78,17 +73,17 @@ export async function mountWorkout(): Promise<void> {
   await saveRest(db, rest);
 
   // ---- Static skeleton ----
-  const clockEl = h('strong', { class: 'big-time', 'aria-live': 'off' }, '00:00');
+  const clockEl = h('strong', { class: 'big-time', 'aria-live': 'off' }, formatDuration(0));
   const clockBtn = h('button', { class: 'btn secondary', type: 'button', onclick: toggleClock });
   const finishBtn = h('button', { class: 'btn danger', type: 'button', onclick: finish }, t('workout.finish'));
-  const restEl = h('strong', { class: 'big-time rest-time' }, '02:00');
+  const restEl = h('strong', { class: 'big-time rest-time' }, formatDuration(rest.durationMs));
   const restPrimary = h('button', { class: 'btn', type: 'button', onclick: restToggle });
   const restReset_ = h('button', { class: 'btn secondary', type: 'button', onclick: restResetClick }, t('workout.reset'));
   const restPlus = h('button', { class: 'btn secondary', type: 'button', onclick: restPlusClick }, t('workout.plus30'));
   const bodyweight = h('input', {
     type: 'text',
     inputmode: 'decimal',
-    placeholder: '82.5',
+    placeholder: t('workout.bodyWeightPlaceholder'),
     'aria-label': t('workout.bodyWeight'),
     onchange: async (e: Event) => {
       const value = parseNumber((e.target as HTMLInputElement).value);
@@ -201,29 +196,44 @@ export async function mountWorkout(): Promise<void> {
     );
   }
 
+  // Writes one set field as it is typed: stored at once, synced after a short pause.
+  function editSet(s: SetRow, patch: Parameters<typeof updateSet>[2]): void {
+    updateSet(db, s, patch).then(
+      () => scheduleSync(),
+      () => toast(t('error.couldNotSave')),
+    );
+  }
+
+  let syncTimer: number | undefined;
+  function scheduleSync(): void {
+    window.clearTimeout(syncTimer);
+    syncTimer = window.setTimeout(() => void engine.sync(), 800);
+  }
+
   function setRow(ex: ExerciseRow, s: SetRow, index: number): HTMLElement {
     const weight = h('input', {
       type: 'text',
       inputmode: 'decimal',
       'aria-label': `${t('aria.set', { exercise: ex.name, n: index + 1 })} · ${t('aria.weight')}`,
       value: s.weightKg ?? '',
-      onchange: (e: Event) => mutate(() => updateSet(db, s, { weightKg: parseNumber((e.target as HTMLInputElement).value) })),
+      // Saved while typing: a refresh mid-set keeps every digit. No re-render, so focus stays put.
+      oninput: (e: Event) => editSet(s, { weightKg: parseNumber((e.target as HTMLInputElement).value) }),
     }) as HTMLInputElement;
     const reps = h('input', {
       type: 'text',
       inputmode: 'numeric',
       'aria-label': `${t('aria.set', { exercise: ex.name, n: index + 1 })} · ${t('aria.reps')}`,
       value: s.reps ?? '',
-      onchange: (e: Event) => mutate(() => updateSet(db, s, { reps: parseNumber((e.target as HTMLInputElement).value) })),
+      oninput: (e: Event) => editSet(s, { reps: parseNumber((e.target as HTMLInputElement).value) }),
     }) as HTMLInputElement;
     const band = h('input', {
       type: 'text',
       placeholder: t('workout.bandPlaceholder'),
       'aria-label': `${t('aria.set', { exercise: ex.name, n: index + 1 })} · ${t('aria.band')}`,
       value: s.assistance ?? '',
-      onchange: (e: Event) => {
+      oninput: (e: Event) => {
         const v = (e.target as HTMLInputElement).value.trim();
-        return mutate(() => updateSet(db, s, { assistance: v === '' ? null : v }));
+        editSet(s, { assistance: v === '' ? null : v });
       },
     }) as HTMLInputElement;
     const done = h(
@@ -254,8 +264,12 @@ export async function mountWorkout(): Promise<void> {
   }
 
   async function completeSet(s: SetRow): Promise<void> {
-    const nowDone = !s.completed;
-    await mutate(() => updateSet(db, s, { completed: nowDone }));
+    const nowDone = await toggleSetDone(db, s.id).catch(() => {
+      toast(t('error.couldNotSave'));
+      return null;
+    });
+    if (nowDone === null) return;
+    void engine.sync();
     if (nowDone) {
       // Completing a set starts the rest countdown automatically.
       unlockAudio();
