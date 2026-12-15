@@ -49,6 +49,24 @@ export function previousSetFor(
   return null;
 }
 
+// Target line for a routine exercise: "2 × 5-5", "3" when only sets are set, "8-12" when only reps are set.
+export function setsRepsLabel(sets: number | null, reps: string | null): string | null {
+  const repsText = reps !== null && reps.trim() !== '' ? reps.trim() : null;
+  if (sets === null) return repsText;
+  return repsText === null ? String(sets) : `${sets} × ${repsText}`;
+}
+
+// Last time's values per set, e.g. "1: 20 kg × 8 · 3: 10 × red". Null when no set has a previous value.
+export function previousSummary(previous: readonly (PreviousSet | null)[]): string | null {
+  const parts = previous.flatMap((p, i) => {
+    if (!p) return [];
+    const values = [p.weightKg !== null ? `${p.weightKg} kg` : null, p.reps !== null ? String(p.reps) : null, p.assistance]
+      .filter((v): v is string => v !== null && v.trim() !== '');
+    return values.length === 0 ? [] : [`${i + 1}: ${values.join(' × ')}`];
+  });
+  return parts.length === 0 ? null : parts.join(' · ');
+}
+
 // The first exercise that still has a set not completed. Null when everything is done.
 export function nextPendingExercise(exercises: readonly AssistExercise[]): AssistExercise | null {
   return exercises.find((ex) => ex.sets.some((s) => !s.completed)) ?? null;

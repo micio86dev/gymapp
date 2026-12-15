@@ -9,6 +9,7 @@ import { clampRestSeconds, parseNumber } from '../../lib/numbers';
 import { ValidationError } from '../idb';
 import { alertRestFinished, loadAlertPrefs, requestNotifications, saveAlertPrefs, unlockAudio } from '../alerts';
 import { restMsForSet, routineRestSecondsFor } from '../../lib/rest';
+import { previousSummary, setsRepsLabel } from '../../lib/workout-assist';
 import {
   addExercise,
   addSet,
@@ -137,12 +138,32 @@ export async function mountWorkout(): Promise<void> {
     rows: 2,
     placeholder: t('workout.notesPlaceholder'),
     'aria-label': t('workout.notesPlaceholder'),
-    onchange: async (e: Event) => {
-      const value = (e.target as HTMLTextAreaElement).value.trim() || null;
-      await mutate(() => updateWorkout(db, workout!, { notes: value }));
-    },
+    oninput: () => scheduleNotesSave(),
+    onchange: () => void saveNotes(),
   }) as HTMLTextAreaElement;
   notes.value = workout.notes ?? '';
+  // Live save: the note is stored shortly after typing, and again when the screen locks or the page is hidden.
+  let savedNotes: string | null = workout.notes ?? null;
+  let notesTimer: number | undefined;
+  async function saveNotes(): Promise<void> {
+    window.clearTimeout(notesTimer);
+    const value = notes.value.trim() || null;
+    if (value === savedNotes) return;
+    savedNotes = value;
+    await mutate(() => updateWorkout(db, workout!, { notes: value }));
+  }
+  function scheduleNotesSave(): void {
+    window.clearTimeout(notesTimer);
+    notesTimer = window.setTimeout(() => void saveNotes(), 400);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void saveNotes();
+  });
+  window.addEventListener('pagehide', () => void saveNotes());
+  // The routine this workout came from: its exercises carry the target sets, reps, rest and notes.
+  const routineForWorkout = workout.routineId
+    ? (await loadRoutines(db)).find((r) => r.id === workout!.routineId)
+    : undefined;
   const exerciseList = h('div', { class: 'stack' });
   // Earlier finished workouts supply the ghost values (last time's numbers) shown as placeholders.
   const history = (await loadWorkouts(db)).filter((w) => w.id !== id);
@@ -220,6 +241,23 @@ export async function mountWorkout(): Promise<void> {
     }
   }
 
+  // Target from the routine, the note, and last time's values, shown above the set rows.
+  function exerciseMeta(ex: ExerciseRow): HTMLElement {
+    const target = routineForWorkout?.exercises.find((e) => e.name === ex.name);
+    const targetText = setsRepsLabel(target?.targetSets ?? null, target?.targetReps ?? null);
+    const lines: HTMLElement[] = [];
+    if (target) {
+      lines.push(
+        h('p', { class: 'muted target' }, t('workout.target', { target: targetText ?? '—', rest: target.restSeconds ?? '—' })),
+      );
+    }
+    const note = ex.notes ?? target?.notes ?? null;
+    if (note) lines.push(h('p', { class: 'muted exercise-note' }, note));
+    const last = previousSummary(ex.sets.map((_, i) => previousSetFor(history, ex.name, i)));
+    if (last) lines.push(h('p', { class: 'muted last-time' }, t('workout.lastTime', { values: last })));
+    return h('div', { class: 'exercise-meta' }, ...lines);
+  }
+
   function exerciseCard(ex: ExerciseRow): HTMLElement {
     return h(
       'section',
@@ -238,6 +276,7 @@ export async function mountWorkout(): Promise<void> {
         }),
         h('h3', {}, ex.name),
       ),
+      exerciseMeta(ex),
       h(
         'div',
         { class: 'set-head' },
@@ -350,10 +389,7 @@ export async function mountWorkout(): Promise<void> {
 
   // The rest for a set comes from its routine exercise (same name in the routine), else band or default.
   async function restMsFor(ex: ExerciseRow, s: SetRow): Promise<number> {
-    const routine = workout?.routineId
-      ? (await loadRoutines(db)).find((r) => r.id === workout!.routineId)
-      : undefined;
-    return restMsForSet({ routineRestSeconds: routineRestSecondsFor(routine, ex.name), band: s.assistance });
+    return restMsForSet({ routineRestSeconds: routineRestSecondsFor(routineForWorkout, ex.name), band: s.assistance });
   }
 
   async function completeSet(ex: ExerciseRow, s: SetRow): Promise<void> {

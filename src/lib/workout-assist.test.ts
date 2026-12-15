@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { lastCompletedSet, nextPendingExercise, previousSetFor, type AssistExercise, type AssistWorkout } from './workout-assist';
+import {
+  lastCompletedSet,
+  nextPendingExercise,
+  previousSetFor,
+  previousSummary,
+  setsRepsLabel,
+  type AssistExercise,
+  type AssistWorkout,
+} from './workout-assist';
 
 const set = (position: number, over: Partial<AssistExercise['sets'][number]> = {}) => ({
   id: `s${position}`,
@@ -56,5 +64,34 @@ describe('lastCompletedSet', () => {
   });
   it('is null when nothing is completed', () => {
     expect(lastCompletedSet([{ id: 'a', name: 'A', sets: [set(0)] }])).toBeNull();
+  });
+});
+
+describe('setsRepsLabel', () => {
+  it('joins sets and reps as the routine writes them', () => {
+    expect(setsRepsLabel(2, '5-5')).toBe('2 × 5-5');
+  });
+  it('shows sets alone when reps are not set, and reps alone when sets are not set', () => {
+    expect(setsRepsLabel(3, null)).toBe('3');
+    expect(setsRepsLabel(null, '8-12')).toBe('8-12');
+  });
+  it('is null when neither is set', () => {
+    expect(setsRepsLabel(null, null)).toBeNull();
+    expect(setsRepsLabel(2, '  ')).toBe('2');
+  });
+});
+
+describe('previousSummary', () => {
+  it('lists the previous set values by set number, skipping sets with no history', () => {
+    expect(
+      previousSummary([
+        { weightKg: 20, reps: 8, assistance: null },
+        null,
+        { weightKg: null, reps: 10, assistance: 'red' },
+      ]),
+    ).toBe('1: 20 kg × 8 · 3: 10 × red');
+  });
+  it('is null when there is no previous value at all', () => {
+    expect(previousSummary([null, null])).toBeNull();
   });
 });

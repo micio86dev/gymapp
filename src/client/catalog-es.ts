@@ -165,6 +165,8 @@ export const es: Record<MessageKey, string> = {
   'routines.band': 'Elástico',
   'routines.notes': 'Notas',
   'workout.next': 'Siguiente ejercicio',
+  'workout.target': 'Objetivo {target} · descanso {rest} s',
+  'workout.lastTime': 'La última vez: {values}',
   'workout.allDone': 'Todas las series completadas',
   'workout.undo': 'Deshacer la última serie',
   'glyph.done': '✓',
