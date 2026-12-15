@@ -23,6 +23,10 @@ export const routineExerciseSchema = z.object({
   targetSets: z.number().int().positive().max(50).nullable(),
   targetReps: z.string().max(20).nullable(),
   notes: z.string().max(500).nullable(),
+  // Optional: records written before these fields existed omit them.
+  restSeconds: z.number().int().positive().max(900).nullish(),
+  suggestedWeightKg: z.number().nonnegative().max(1000).nullish(),
+  band: z.string().trim().max(60).nullish(),
 });
 
 export const workoutSchema = z.object({
@@ -104,6 +108,9 @@ export const exerciseInputSchema = z.object({
   targetSets: z.number().int().positive().max(50).nullable().optional(),
   targetReps: z.string().max(20).nullable().optional(),
   notes: optionalText(500),
+  restSeconds: z.number().int().positive().max(900).nullable().optional(),
+  suggestedWeightKg: z.number().nonnegative().max(1000).nullable().optional(),
+  band: z.string().trim().max(60).nullable().optional(),
 });
 
 export const routineInputSchema = z.object({
@@ -125,7 +132,7 @@ export const setInputSchema = z.object({
   reps: z.number().int().nonnegative().max(1000).nullable().optional(),
   distanceM: z.number().nonnegative().nullable().optional(),
   durationSec: z.number().int().nonnegative().nullable().optional(),
-  assistance: z.string().trim().max(60).nullable().optional(),
+  assistance: z.string().trim().min(1).max(60).nullable().optional(),
   completed: z.boolean().optional(),
   notes: optionalText(500),
   importKey: z.string().max(300).nullable().optional(),

@@ -54,6 +54,9 @@ export interface RoutineExerciseRow {
   targetSets: number | null;
   targetReps: string | null;
   notes: string | null;
+  restSeconds: number | null;
+  suggestedWeightKg: number | null;
+  band: string | null;
 }
 
 export interface RoutineRow {
@@ -141,6 +144,9 @@ export interface ExerciseDraft {
   targetSets: number | null;
   targetReps: string | null;
   notes: string | null;
+  restSeconds: number | null;
+  suggestedWeightKg: number | null;
+  band: string | null;
 }
 
 // Writes a routine's exercise list: changed/new rows are queued; removed rows are soft-deleted.
@@ -164,6 +170,9 @@ async function writeRoutineExercises(db: IDBDatabase, routineId: string, drafts:
       targetSets: d.targetSets,
       targetReps: d.targetReps,
       notes: d.notes,
+      restSeconds: d.restSeconds,
+      suggestedWeightKg: d.suggestedWeightKg,
+      band: d.band,
       deletedAt: null,
       updatedAt: 0,
     } as SyncRecord);
@@ -189,6 +198,9 @@ export async function duplicateRoutine(db: IDBDatabase, routine: RoutineRow): Pr
       targetSets: e.targetSets,
       targetReps: e.targetReps,
       notes: e.notes,
+      restSeconds: e.restSeconds,
+      suggestedWeightKg: e.suggestedWeightKg,
+      band: e.band,
     })),
   });
 }

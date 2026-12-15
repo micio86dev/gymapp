@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { duplicateItem, moveItem, parseTargetSets } from './routine-drafts';
+import { duplicateItem, moveItem, parseBand, parseRestSeconds, parseSuggestedWeight, parseTargetSets } from './routine-drafts';
 
 describe('moveItem', () => {
   it('swaps an item with its neighbour in either direction', () => {
@@ -46,5 +46,23 @@ describe('parseTargetSets', () => {
     expect(parseTargetSets('0')).toBeNull();
     expect(parseTargetSets('2.5')).toBeNull();
     expect(parseTargetSets('51')).toBeNull();
+  });
+});
+
+describe('editor field parsing', () => {
+  it('rest is a whole number of seconds from 5 to 900', () => {
+    expect(parseRestSeconds('120')).toBe(120);
+    expect(parseRestSeconds('4')).toBeNull();
+    expect(parseRestSeconds('90.5')).toBeNull();
+    expect(parseRestSeconds('')).toBeNull();
+  });
+  it('suggested weight accepts a decimal comma and rejects negatives', () => {
+    expect(parseSuggestedWeight('22,5')).toBe(22.5);
+    expect(parseSuggestedWeight('-1')).toBeNull();
+    expect(parseSuggestedWeight('')).toBeNull();
+  });
+  it('band is trimmed and empty means none', () => {
+    expect(parseBand('  green ')).toBe('green');
+    expect(parseBand('   ')).toBeNull();
   });
 });

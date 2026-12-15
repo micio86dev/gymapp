@@ -79,6 +79,9 @@ export interface ExerciseInput {
   targetSets?: number | null;
   targetReps?: string | null;
   notes?: string | null;
+  restSeconds?: number | null;
+  suggestedWeightKg?: number | null;
+  band?: string | null;
 }
 
 // Replaces the exercise list of a routine. Exercises not present anymore are soft-deleted.
@@ -109,6 +112,9 @@ function writeRoutineExercises(db: Db, routineId: string, exercises: ExerciseInp
       targetSets: e.targetSets ?? null,
       targetReps: e.targetReps ?? null,
       notes: e.notes ?? null,
+      restSeconds: e.restSeconds ?? null,
+      suggestedWeightKg: e.suggestedWeightKg ?? null,
+      band: e.band ?? null,
       deletedAt: null,
     });
   });

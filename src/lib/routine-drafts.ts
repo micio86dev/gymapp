@@ -24,3 +24,24 @@ export function parseTargetSets(value: string): number | null {
   const n = Number(value);
   return Number.isInteger(n) && n >= 1 && n <= 50 ? n : null;
 }
+
+// Rest in seconds typed in the editor: a whole number from 5 to 900; empty or anything else means no rest set.
+export function parseRestSeconds(value: string): number | null {
+  if (value.trim() === '') return null;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 5 && n <= 900 ? n : null;
+}
+
+// Suggested working weight typed in the editor: decimal comma accepted, zero and above, up to 1000 kg.
+export function parseSuggestedWeight(value: string): number | null {
+  const v = value.trim().replace(',', '.');
+  if (v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 && n <= 1000 ? n : null;
+}
+
+// Band or assistance typed in the editor: trimmed, empty means none.
+export function parseBand(value: string): string | null {
+  const v = value.trim();
+  return v === '' ? null : v.slice(0, 60);
+}

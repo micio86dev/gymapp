@@ -2,7 +2,7 @@ import { getApp } from '../app';
 import { h, byId, toast } from '../dom';
 import { t } from '../i18n';
 import { parseSetCount } from '../../lib/numbers';
-import { duplicateItem, moveItem, parseTargetSets } from '../../lib/routine-drafts';
+import { duplicateItem, moveItem, parseBand, parseRestSeconds, parseSuggestedWeight, parseTargetSets } from '../../lib/routine-drafts';
 import { ValidationError } from '../idb';
 import {
   deleteRoutine,
@@ -76,7 +76,7 @@ export async function mountRoutines(): Promise<void> {
 
   function renderEditor(routine: RoutineRow | undefined): void {
     const drafts: ExerciseDraft[] = routine
-      ? routine.exercises.map((e) => ({ id: e.id, name: e.name, targetSets: e.targetSets, targetReps: e.targetReps, notes: e.notes }))
+      ? routine.exercises.map((e) => ({ id: e.id, name: e.name, targetSets: e.targetSets, targetReps: e.targetReps, notes: e.notes, restSeconds: e.restSeconds, suggestedWeightKg: e.suggestedWeightKg, band: e.band }))
       : [];
     const nameInput = h('input', { type: 'text', value: routine?.name ?? '', 'aria-label': t('routines.name') }) as HTMLInputElement;
     const list = h('div', { class: 'stack' });
@@ -116,10 +116,50 @@ export async function mountRoutines(): Promise<void> {
             h(
               'div',
               { class: 'row wrap' },
-              h('button', { class: 'btn secondary', type: 'button', disabled: i === 0, onclick: () => move(i, -1), 'aria-label': t('routines.moveUp') }, '↑'),
-              h('button', { class: 'btn secondary', type: 'button', disabled: i === drafts.length - 1, onclick: () => move(i, 1), 'aria-label': t('routines.moveDown') }, '↓'),
+              h('label', { class: 'field' }, t('routines.rest'), h('input', {
+                type: 'number',
+                inputmode: 'numeric',
+                value: d.restSeconds ?? '',
+                'aria-label': `${d.name} · ${t('routines.rest')}`,
+                onchange: (e: Event) => {
+                  d.restSeconds = parseRestSeconds((e.target as HTMLInputElement).value);
+                },
+              })),
+              h('label', { class: 'field' }, t('routines.suggestedWeight'), h('input', {
+                type: 'text',
+                inputmode: 'decimal',
+                value: d.suggestedWeightKg ?? '',
+                'aria-label': `${d.name} · ${t('routines.suggestedWeight')}`,
+                onchange: (e: Event) => {
+                  d.suggestedWeightKg = parseSuggestedWeight((e.target as HTMLInputElement).value);
+                },
+              })),
+              h('label', { class: 'field' }, t('routines.band'), h('input', {
+                type: 'text',
+                value: d.band ?? '',
+                maxlength: 60,
+                'aria-label': `${d.name} · ${t('routines.band')}`,
+                onchange: (e: Event) => {
+                  d.band = parseBand((e.target as HTMLInputElement).value);
+                },
+              })),
+              h('label', { class: 'field' }, t('routines.notes'), h('input', {
+                type: 'text',
+                value: d.notes ?? '',
+                maxlength: 500,
+                'aria-label': `${d.name} · ${t('routines.notes')}`,
+                onchange: (e: Event) => {
+                  d.notes = (e.target as HTMLInputElement).value.trim() || null;
+                },
+              })),
+            ),
+            h(
+              'div',
+              { class: 'row wrap' },
+              h('button', { class: 'btn secondary', type: 'button', disabled: i === 0, onclick: () => move(i, -1), 'aria-label': t('routines.moveUp') }, t('glyph.up')),
+              h('button', { class: 'btn secondary', type: 'button', disabled: i === drafts.length - 1, onclick: () => move(i, 1), 'aria-label': t('routines.moveDown') }, t('glyph.down')),
               h('button', { class: 'btn secondary', type: 'button', onclick: () => duplicate(i), 'aria-label': t('routines.duplicateExercise') }, t('routines.duplicateExercise')),
-              h('button', { class: 'btn danger', type: 'button', onclick: () => { drafts.splice(i, 1); paint(); }, 'aria-label': t('routines.removeExercise') }, '×'),
+              h('button', { class: 'btn danger', type: 'button', onclick: () => { drafts.splice(i, 1); paint(); }, 'aria-label': t('routines.removeExercise') }, t('glyph.remove')),
             ),
           ),
         ),
@@ -175,7 +215,7 @@ export async function mountRoutines(): Promise<void> {
               const name = newName.value.trim();
               if (!name) return;
               const sets = parseSetCount(newSets.value);
-              drafts.push({ name, targetSets: sets, targetReps: newReps.value.trim() || null, notes: null });
+              drafts.push({ name, targetSets: sets, targetReps: newReps.value.trim() || null, notes: null, restSeconds: null, suggestedWeightKg: null, band: null });
               newName.value = '';
               newSets.value = '';
               newReps.value = '';

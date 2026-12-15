@@ -56,3 +56,15 @@ describe('routine exercise ids', () => {
     expect(listRoutines(db).find((r) => r.name === 'A')!.exercises).toEqual([expect.objectContaining({ id: exerciseId, name: 'Pull-ups' })]);
   });
 });
+
+describe('routine exercise planning fields', () => {
+  it('rest, suggested weight, band and notes survive a save and a read', () => {
+    const db = fresh();
+    createRoutine(db, {
+      name: 'Plan',
+      exercises: [{ name: 'Band-assisted pull-ups', targetSets: 4, targetReps: '5-8', restSeconds: 120, suggestedWeightKg: 0, band: 'green', notes: 'slow' }],
+    });
+    const [ex] = listRoutines(db)[0].exercises;
+    expect(ex).toMatchObject({ restSeconds: 120, suggestedWeightKg: 0, band: 'green', notes: 'slow' });
+  });
+});

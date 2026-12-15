@@ -23,6 +23,10 @@ export const routineExercises = sqliteTable(
     targetSets: integer('target_sets'),
     targetReps: text('target_reps'),
     notes: text('notes'),
+    // Rest between sets in seconds, a suggested working weight and the band used (all optional)
+    restSeconds: integer('rest_seconds'),
+    suggestedWeightKg: real('suggested_weight_kg'),
+    band: text('band'),
     updatedAt: integer('updated_at').notNull(),
     deletedAt: integer('deleted_at'),
   },

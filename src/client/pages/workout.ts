@@ -3,6 +3,7 @@ import { h, byId, toast, svgEl } from '../dom';
 import { keepScreenOnDuringWorkout } from '../wake-lock';
 import { ringOffset, togglePref, type AlertPrefs } from '../../lib/alert-prefs';
 import { artFor } from '../../lib/exercise-art';
+import { lastCompletedSet, nextPendingExercise, previousSetFor } from '../../lib/workout-assist';
 import { t } from '../i18n';
 import { clampRestSeconds, parseNumber } from '../../lib/numbers';
 import { ValidationError } from '../idb';
@@ -13,6 +14,7 @@ import {
   deleteSet,
   deleteWorkout,
   loadWorkout,
+  loadWorkouts,
   toggleSetDone,
   updateSet,
   updateWorkout,
@@ -141,6 +143,10 @@ export async function mountWorkout(): Promise<void> {
   }) as HTMLTextAreaElement;
   notes.value = workout.notes ?? '';
   const exerciseList = h('div', { class: 'stack' });
+  // Earlier finished workouts supply the ghost values (last time's numbers) shown as placeholders.
+  const history = (await loadWorkouts(db)).filter((w) => w.id !== id);
+  const nextCard = h('section', { class: 'card next-card', 'aria-live': 'polite' });
+  const undoBtn = h('button', { class: 'btn secondary block', type: 'button', onclick: undoLastSet }, t('workout.undo'));
   const newExerciseInput = h('input', { type: 'text', placeholder: t('workout.addExercise'), 'aria-label': t('workout.addExercise') }) as HTMLInputElement;
 
   root.replaceChildren(
@@ -173,7 +179,9 @@ export async function mountWorkout(): Promise<void> {
       ),
     ),
     h('section', { class: 'card' }, h('label', {}, t('workout.bodyWeight'), bodyweight)),
+    nextCard,
     exerciseList,
+    undoBtn,
     h(
       'section',
       { class: 'card' },
@@ -199,6 +207,12 @@ export async function mountWorkout(): Promise<void> {
   }
 
   function renderExercises(): void {
+    const next = nextPendingExercise(workout!.exercises);
+    nextCard.replaceChildren(
+      h('span', { class: 'label' }, t('workout.next')),
+      h('strong', {}, next ? next.name : t('workout.allDone')),
+    );
+    undoBtn.disabled = lastCompletedSet(workout!.exercises) === null;
     exerciseList.replaceChildren(...workout!.exercises.map((ex) => exerciseCard(ex)));
     if (workout!.exercises.length === 0) {
       exerciseList.append(h('p', { class: 'muted' }, t('workout.emptyHint')));
@@ -263,12 +277,28 @@ export async function mountWorkout(): Promise<void> {
     syncTimer = window.setTimeout(() => void engine.sync(), 800);
   }
 
+  // Un-completes the most recently completed set. Its values stay, so a mistaken tick costs one tap.
+  async function undoLastSet(): Promise<void> {
+    const last = lastCompletedSet(workout!.exercises);
+    if (!last) return;
+    try {
+      await toggleSetDone(db, last.id);
+    } catch {
+      toast(t('error.couldNotSave'));
+      return;
+    }
+    void engine.sync();
+    await reload();
+  }
+
   function setRow(ex: ExerciseRow, s: SetRow, index: number): HTMLElement {
+    const ghost = previousSetFor(history, ex.name, index);
     const weight = h('input', {
       type: 'text',
       inputmode: 'decimal',
       'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.weight') }),
       value: s.weightKg ?? '',
+      placeholder: ghost?.weightKg !== null && ghost?.weightKg !== undefined ? String(ghost.weightKg) : '',
       // Saved while typing: a refresh mid-set keeps every digit. No re-render, so focus stays put.
       oninput: (e: Event) => editSet(s, { weightKg: parseNumber((e.target as HTMLInputElement).value) }),
     }) as HTMLInputElement;
@@ -277,6 +307,7 @@ export async function mountWorkout(): Promise<void> {
       inputmode: 'numeric',
       'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.reps') }),
       value: s.reps ?? '',
+      placeholder: ghost?.reps !== null && ghost?.reps !== undefined ? String(ghost.reps) : '',
       oninput: (e: Event) => editSet(s, { reps: parseNumber((e.target as HTMLInputElement).value) }),
     }) as HTMLInputElement;
     const band = h('input', {
