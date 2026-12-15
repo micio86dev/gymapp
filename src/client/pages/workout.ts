@@ -8,11 +8,13 @@ import { t } from '../i18n';
 import { clampRestSeconds, parseNumber } from '../../lib/numbers';
 import { ValidationError } from '../idb';
 import { alertRestFinished, loadAlertPrefs, requestNotifications, saveAlertPrefs, unlockAudio } from '../alerts';
+import { restMsForSet, routineRestSecondsFor } from '../../lib/rest';
 import {
   addExercise,
   addSet,
   deleteSet,
   deleteWorkout,
+  loadRoutines,
   loadWorkout,
   loadWorkouts,
   toggleSetDone,
@@ -29,7 +31,6 @@ import {
   setActiveWorkoutId,
 } from '../timers-store';
 import {
-  DEFAULT_REST_MS,
   REST_EXTRA_MS,
   formatDuration,
   restAddTime,
@@ -327,7 +328,7 @@ export async function mountWorkout(): Promise<void> {
         type: 'button',
         'aria-pressed': s.completed ? 'true' : 'false',
         'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.done') }),
-        onclick: () => completeSet(s),
+        onclick: () => completeSet(ex, s),
       },
       s.completed ? t('glyph.done') : '',
     );
@@ -347,7 +348,15 @@ export async function mountWorkout(): Promise<void> {
     return h('div', { class: 'set-row' }, h('span', { class: 'idx' }, index + 1), weight, reps, band, done, remove);
   }
 
-  async function completeSet(s: SetRow): Promise<void> {
+  // The rest for a set comes from its routine exercise (same name in the routine), else band or default.
+  async function restMsFor(ex: ExerciseRow, s: SetRow): Promise<number> {
+    const routine = workout?.routineId
+      ? (await loadRoutines(db)).find((r) => r.id === workout!.routineId)
+      : undefined;
+    return restMsForSet({ routineRestSeconds: routineRestSecondsFor(routine, ex.name), band: s.assistance });
+  }
+
+  async function completeSet(ex: ExerciseRow, s: SetRow): Promise<void> {
     const nowDone = await toggleSetDone(db, s.id).catch(() => {
       toast(t('error.couldNotSave'));
       return null;
@@ -355,10 +364,10 @@ export async function mountWorkout(): Promise<void> {
     if (nowDone === null) return;
     void engine.sync();
     if (nowDone) {
-      // Completing a set starts the rest countdown automatically.
+      // Completing a set starts the rest countdown automatically, for this exercise's rest.
       unlockAudio();
       void requestNotifications();
-      rest = restStart({ ...rest, durationMs: rest.durationMs || DEFAULT_REST_MS }, Date.now());
+      rest = restStart({ ...rest, durationMs: await restMsFor(ex, s) }, Date.now());
       await saveRest(db, rest);
       tick();
     }
