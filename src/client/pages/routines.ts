@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { exerciseThumb } from '../exercise-thumb';
 import { parseSetCount } from '../../lib/numbers';
 import { exerciseSuggestions, resolveTypedName } from '../../lib/exercise-names';
+import { latestGate } from '../../lib/latest-request';
 import { duplicateItem, moveItem, parseBand, parseRestSeconds, parseSuggestedWeight, parseTargetSets } from '../../lib/routine-drafts';
 import { ValidationError } from '../idb';
 import {
@@ -101,9 +102,13 @@ export async function mountRoutines(): Promise<void> {
     const suggestions = h('datalist', { id: 'exercise-suggestions' });
     newName.setAttribute('list', 'exercise-suggestions');
     newName.setAttribute('autocomplete', 'off');
+    // A slow read for an earlier keystroke must not overwrite the list for the current one.
+    const suggestionGate = latestGate();
     newName.addEventListener('input', async () => {
+      const request = suggestionGate.next();
       try {
         const known = await loadExerciseNames(db);
+        if (!suggestionGate.isCurrent(request)) return;
         suggestions.replaceChildren(...exerciseSuggestions(newName.value, known).map((n) => h('option', { value: n })));
       } catch {
         // Suggestions are a convenience: when the local read fails, the list is simply empty.

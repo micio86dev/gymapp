@@ -5,7 +5,7 @@
 const ALIASES: Readonly<Record<string, string>> = {
   plankhold: 'plank',
   // Italian imported names for the pull-up exercise ("Trazioni alla sbarra (Pull ups)" is in the real history).
-  // Chin-ups, negatives and assisted variants keep their own keys on purpose.
+  // Negatives and assisted variants keep their own keys on purpose; Chin-ups are a separate exercise from Pull-ups.
   trazioniallasbarrapullup: 'pullup',
   trazioniallasbarra: 'pullup',
   // "Band pull up" is the band-assisted pull-up (same exercise, band recorded on the set).
