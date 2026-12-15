@@ -27,6 +27,11 @@ export interface WriteResult {
   error?: string;
 }
 
+// One result per operation, in order. The device checks this shape, so every result names its entity.
+export interface OpResult extends WriteResult {
+  entity: EntityName;
+}
+
 interface Parsed<T> {
   success: boolean;
   data?: T;
@@ -116,16 +121,16 @@ export function writeRecord(db: Db, entity: EntityName, input: unknown): WriteRe
 }
 
 // Applies a batch from the device. Each record is independent: one invalid record does not stop the batch.
-export function applyOps(db: Db, ops: Array<{ entity: EntityName; record: unknown }>): WriteResult[] {
-  const results: WriteResult[] = [];
+export function applyOps(db: Db, ops: Array<{ entity: EntityName; record: unknown }>): OpResult[] {
+  const results: OpResult[] = [];
   db.transaction(() => {
     for (const op of ops) {
       const result = writeRecord(db, op.entity, op.record);
       if (result.status === 'invalid' && result.id === '') {
         const rawId = (op.record as { id?: unknown } | null)?.id;
-        results.push({ ...result, id: typeof rawId === 'string' ? rawId : '' });
+        results.push({ ...result, entity: op.entity, id: typeof rawId === 'string' ? rawId : '' });
       } else {
-        results.push(result);
+        results.push({ ...result, entity: op.entity });
       }
     }
   });
