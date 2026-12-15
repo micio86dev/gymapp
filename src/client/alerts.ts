@@ -74,7 +74,7 @@ function permissionState(): NotificationPermissionState {
 export async function alertRestFinished(prefs: AlertPrefs = loadAlertPrefs()): Promise<void> {
   const channels = alertChannels(prefs, permissionState());
   if (channels.tone) tone();
-  if (channels.vibrate) {
+  if (channels.vibrateDevice) {
     try {
       navigator.vibrate?.([400, 200, 400, 200, 400]);
     } catch {
@@ -87,7 +87,7 @@ export async function alertRestFinished(prefs: AlertPrefs = loadAlertPrefs()): P
       await reg?.showNotification(t('alert.restFinished'), {
         body: t('alert.restBody'),
         tag: 'rest-timer',
-        vibrate: prefs.vibrate ? [400, 200, 400, 200, 400] : [],
+        vibrate: channels.vibrateInNotification ? [400, 200, 400, 200, 400] : [],
         renotify: true,
         icon: '/icon.svg',
       } as NotificationOptions);

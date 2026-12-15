@@ -34,9 +34,19 @@ describe('parseAlertPrefs edge cases', () => {
 });
 
 describe('alertChannels', () => {
-  it('follows the stored sound and vibration choices', () => {
-    expect(alertChannels({ sound: false, vibrate: true }, 'granted')).toEqual({ tone: false, vibrate: true, notification: true });
-    expect(alertChannels({ sound: true, vibrate: false }, 'granted').vibrate).toBe(false);
+  it('follows the stored sound choice', () => {
+    expect(alertChannels({ sound: false, vibrate: false }, 'denied').tone).toBe(false);
+    expect(alertChannels({ sound: true, vibrate: false }, 'denied').tone).toBe(true);
+  });
+  it('vibrates once: in the notification when it is shown, on the device otherwise', () => {
+    const granted = alertChannels(DEFAULT_ALERT_PREFS, 'granted');
+    expect(granted).toMatchObject({ vibrateInNotification: true, vibrateDevice: false });
+    const denied = alertChannels(DEFAULT_ALERT_PREFS, 'denied');
+    expect(denied).toMatchObject({ vibrateInNotification: false, vibrateDevice: true });
+  });
+  it('no vibration at all when the user turned it off', () => {
+    const off = alertChannels({ sound: true, vibrate: false }, 'granted');
+    expect(off.vibrateDevice || off.vibrateInNotification).toBe(false);
   });
   it('sends a notification only when permission is granted', () => {
     for (const permission of ['denied', 'default', 'unsupported'] as const) {

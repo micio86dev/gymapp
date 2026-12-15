@@ -27,14 +27,23 @@ export type NotificationPermissionState = 'granted' | 'denied' | 'default' | 'un
 
 export interface AlertChannels {
   tone: boolean;
-  vibrate: boolean;
+  // Vibration through the device API (screen on)
+  vibrateDevice: boolean;
+  // Vibration carried by the notification (works with the screen locked)
+  vibrateInNotification: boolean;
   notification: boolean;
 }
 
-// Which channels fire at the end of a rest. The notification is the one that works with the screen locked,
-// and only when the user granted permission; sound and vibration follow the stored choices.
+// Which channels fire at the end of a rest. The notification is shown only when permission is granted, and
+// then it carries the vibration, so the device is never asked to vibrate twice for the same alert.
 export function alertChannels(prefs: AlertPrefs, permission: NotificationPermissionState): AlertChannels {
-  return { tone: prefs.sound, vibrate: prefs.vibrate, notification: permission === 'granted' };
+  const notification = permission === 'granted';
+  return {
+    tone: prefs.sound,
+    vibrateDevice: prefs.vibrate && !notification,
+    vibrateInNotification: prefs.vibrate && notification,
+    notification,
+  };
 }
 
 // Flips one channel and returns new preferences. The input is never changed.
