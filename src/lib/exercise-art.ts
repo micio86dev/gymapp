@@ -58,7 +58,7 @@ const SLUG_BY_KEY: Record<string, string> = {
 // Shoulders and arms come before chest and back so "Shoulder press" and "Triceps pushdown" are not read as chest.
 const GROUP_KEYWORDS: Array<[MuscleGroup, string[]]> = [
   ['legs', ['leg', 'squat', 'calf', 'adduct', 'glute', 'gamb', 'polpac', 'piern']],
-  ['shoulders', ['shoulder', 'lateralraise', 'lateral', 'spalla', 'hombro', 'delt']],
+  ['shoulders', ['shoulder', 'overhead', 'lateralraise', 'lateral', 'spalla', 'hombro', 'delt']],
   ['arms', ['curl', 'french', 'tricep', 'pushdown', 'bicep', 'arm', 'braccio']],
   ['core', ['plank', 'crunch', 'core', 'abs', 'abwheel', 'addom', 'plancia']],
   ['back', ['pull', 'row', 'back', 'dorsal', 'trazion', 'dominad', 'latpulldown', 'lats']],

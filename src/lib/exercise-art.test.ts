@@ -29,6 +29,7 @@ describe('artFor', () => {
   });
   it('the common confusions resolve to the right group', () => {
     expect(groupFor('Shoulder press')).toBe('shoulders');
+    expect(groupFor('Overhead press')).toBe('shoulders');
     expect(groupFor('Lateral raise')).toBe('shoulders');
     expect(groupFor('Triceps pushdown')).toBe('arms');
     expect(groupFor('Seated row')).toBe('back');
