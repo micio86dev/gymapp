@@ -97,7 +97,7 @@ Run the local check on your own export; the counts are printed, not the data:
 npm run import:gymday -- /path/to/export.csv
 ```
 
-Retiring the old routines (run once, after a backup of the database): `npm run retire:routines` soft-deletes every routine except Day 1, Day 2 and Day 3, with their exercises. Other devices receive the deletions on their next sync.
+Routine release: on the first start after this release, the server keeps Day 1, Day 2 and Day 3 with the release exercise plans and retires every other routine (soft delete, so other devices receive the removal on their next sync). It runs once per database and is recorded in the `app_migrations` table, so routines created later are never affected.
 
 Expected for the Gym Day CSV export used in v1 testing: 13,413 data rows, 13,413 imported, 0 skipped, 0 duplicates, 577 distinct workout dates, 120 exercises. Re-importing the same file: 0 imported, 13,413 duplicates.
 

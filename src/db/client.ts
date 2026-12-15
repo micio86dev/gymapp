@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import * as schema from './schema';
 import { seedRoutines } from './seed';
+import { runRoutineRelease } from '../server/release';
 
 export type Db = BetterSQLite3Database<typeof schema>;
 
@@ -34,8 +35,10 @@ let singleton: OpenedDb | null = null;
 export function getDb(): Db {
   if (!singleton) {
     singleton = openDatabase();
-    // Spec routines are present on first start of any database (local or Railway volume).
+    // Spec routines are present on first start of any database (local or Railway volume), and the one-time
+    // routine release runs once per database.
     seedRoutines(singleton.db);
+    runRoutineRelease(singleton.db);
   }
   return singleton.db;
 }

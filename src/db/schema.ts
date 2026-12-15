@@ -109,3 +109,9 @@ export const sessions = sqliteTable('sessions', {
   createdAt: integer('created_at').notNull(),
   expiresAt: integer('expires_at').notNull(),
 });
+
+// One row per data migration that already ran, so it never runs twice (for example the routine release).
+export const appMigrations = sqliteTable('app_migrations', {
+  name: text('name').primaryKey(),
+  appliedAt: integer('applied_at').notNull(),
+});

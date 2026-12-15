@@ -15,6 +15,13 @@
       "when": 1797327395419,
       "tag": "0001_amused_black_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797328449243,
+      "tag": "0002_aberrant_shotgun",
+      "breakpoints": true
     }
   ]
 }

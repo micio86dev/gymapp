@@ -15,8 +15,7 @@
     "token": "tsx scripts/create-token.ts",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
-    "typecheck": "tsc --noEmit",
-    "retire:routines": "tsx scripts/retire-routines.ts"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@astrojs/node": "^11.2.0",
