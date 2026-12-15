@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentStreak, pullUpBest, workoutsThisWeek, type SummaryWorkout } from './summary';
+import { currentStreak, pullUpBest, pullUpBests, workoutsThisWeek, type SummaryWorkout } from './summary';
 
 const DAY = 24 * 60 * 60 * 1000;
 const at = (d: Date) => d.getTime();
@@ -95,5 +95,68 @@ describe('pullUpBest', () => {
       finished(2, pullUps([set(3, null)], 'Pull-ups')),
     ];
     expect(pullUpBest(list)).toEqual({ reps: 3, date: list[1].startedAt });
+  });
+});
+
+describe('pullUpBests (unassisted and with recorded weight, kept apart)', () => {
+  type Sets = SummaryWorkout['exercises'][number]['sets'];
+  const pullUps = (sets: Sets, name = 'Trazioni alla sbarra (Pull ups)') => [{ name, sets }];
+  const set = (reps: number, weightKg: number | null, assistance: string | null = null) => ({
+    reps,
+    completed: true,
+    assistance,
+    weightKg,
+  });
+
+  it('does not count 45 kg x 12 (the 2025-09-06 header) as the unassisted best', () => {
+    const list = [finished(1, pullUps([set(12, 45)]))];
+    const best = pullUpBests(list);
+    expect(best.unassisted).toBeNull();
+    expect(best.withWeight).toEqual({ reps: 12, weightKg: 45, date: list[0].startedAt });
+  });
+
+  it('counts 0 kg x 1 as an unassisted pull-up', () => {
+    const list = [finished(1, pullUps([set(1, 0)]))];
+    expect(pullUpBests(list).unassisted).toEqual({ reps: 1, date: list[0].startedAt });
+  });
+
+  it('counts a set with no recorded weight and no assistance as unassisted', () => {
+    const list = [finished(1, pullUps([set(5, null, '')]))];
+    expect(pullUpBests(list).unassisted).toEqual({ reps: 5, date: list[0].startedAt });
+  });
+
+  it('keeps the unassisted best separate from a higher weighted set', () => {
+    const list = [
+      finished(1, pullUps([set(1, 0)])),
+      finished(2, pullUps([set(12, 45)])),
+    ];
+    const best = pullUpBests(list);
+    expect(best.unassisted).toEqual({ reps: 1, date: list[0].startedAt });
+    expect(best.withWeight).toEqual({ reps: 12, weightKg: 45, date: list[1].startedAt });
+  });
+
+  it('excludes a band-assisted set under the Pull-ups name from both bests', () => {
+    const list = [finished(1, pullUps([set(8, null, 'Band')]))];
+    expect(pullUpBests(list)).toEqual({ unassisted: null, withWeight: null });
+  });
+
+  it('excludes band-assisted, negatives, feet-assisted and Australian names from both bests', () => {
+    const list = [
+      finished(1, pullUps([set(12, null)], 'Band-assisted pull-ups')),
+      finished(2, pullUps([set(9, null)], 'Band pull up')),
+      finished(3, pullUps([set(7, null)], 'Pull-up negatives')),
+      finished(4, pullUps([set(8, null)], 'Feet-assisted pull-ups')),
+      finished(5, pullUps([set(10, null)], 'Australian pull ups')),
+      finished(6, pullUps([set(9, null)], 'Trazioni assistite')),
+    ];
+    expect(pullUpBests(list)).toEqual({ unassisted: null, withWeight: null });
+  });
+
+  it('ignores unfinished and not completed sets', () => {
+    const list = [
+      finished(1, pullUps([{ reps: 6, completed: false, assistance: null, weightKg: null }])),
+      { ...finished(2, pullUps([set(7, null)])), status: 'active' as const },
+    ];
+    expect(pullUpBests(list)).toEqual({ unassisted: null, withWeight: null });
   });
 });

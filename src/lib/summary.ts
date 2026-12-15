@@ -1,11 +1,12 @@
 // Home header summary, computed from finished workouts. Pure: the caller passes the workouts and the clock.
+import { exerciseKey } from './exercise-names';
 
 export interface SummaryWorkout {
   status: 'active' | 'finished';
   startedAt: number;
   exercises: Array<{
     name: string;
-    sets: Array<{ reps: number | null; completed: boolean; assistance: string | null }>;
+    sets: Array<{ reps: number | null; completed: boolean; assistance: string | null; weightKg?: number | null }>;
   }>;
 }
 
@@ -20,8 +21,6 @@ export function workoutsThisWeek(workouts: readonly SummaryWorkout[], now: numbe
   const since = now - 7 * 24 * 60 * 60 * 1000;
   return workouts.filter((w) => w.status === 'finished' && w.startedAt > since && w.startedAt <= now).length;
 }
-
-import { exerciseKey } from './exercise-names';
 
 // Steps back one calendar day. Subtracting 24 h would skip a day across a daylight-saving change.
 // The date is kept at noon so no local-time gap can move it onto the wrong day.
@@ -52,11 +51,25 @@ export interface PullUpBest {
   date: number;
 }
 
-// Best clean pull-up set: the most reps of an unassisted completed set of the pull-up exercise, with its workout date.
-// Only the pull-up name (normalized, see exercise-names) counts. Assisted sets (band, assistance) and negatives are excluded.
-// A blank assistance (as imports store an unassisted set) counts as clean.
-export function pullUpBest(workouts: readonly SummaryWorkout[]): PullUpBest | null {
-  let best: PullUpBest | null = null;
+export interface PullUpWeightedBest extends PullUpBest {
+  weightKg: number;
+}
+
+export interface PullUpBests {
+  // Most reps with no assistance text and no recorded weight (null or 0). Bodyweight is not stored, so a set
+  // with a weight cannot be told apart from an assisted one and is never counted here.
+  unassisted: PullUpBest | null;
+  // Most reps of a completed Pull-ups set with no assistance text and a recorded weight above zero. Shown on its own
+  // label, never as unassisted. Null when no such set exists.
+  withWeight: PullUpWeightedBest | null;
+}
+
+// Pull-ups bests from finished workouts. Only the normalized pull-up name counts (see exercise-names): band-assisted,
+// negatives, feet-assisted, Australian and chin-up variants have their own keys and never reach this function.
+// A blank assistance (as imports store an unassisted set) is not assistance.
+export function pullUpBests(workouts: readonly SummaryWorkout[]): PullUpBests {
+  let unassisted: PullUpBest | null = null;
+  let withWeight: PullUpWeightedBest | null = null;
   const wanted = exerciseKey('Pull-ups');
   for (const w of workouts) {
     if (w.status !== 'finished') continue;
@@ -65,9 +78,21 @@ export function pullUpBest(workouts: readonly SummaryWorkout[]): PullUpBest | nu
       for (const s of ex.sets) {
         const assisted = (s.assistance ?? '').trim() !== '';
         if (!s.completed || assisted || s.reps === null) continue;
-        if (best === null || s.reps > best.reps) best = { reps: s.reps, date: w.startedAt };
+        const weight = s.weightKg ?? null;
+        if (weight === null || weight === 0) {
+          if (unassisted === null || s.reps > unassisted.reps) unassisted = { reps: s.reps, date: w.startedAt };
+        } else if (weight > 0) {
+          if (withWeight === null || s.reps > withWeight.reps) {
+            withWeight = { reps: s.reps, weightKg: weight, date: w.startedAt };
+          }
+        }
       }
     }
   }
-  return best;
+  return { unassisted, withWeight };
+}
+
+// Best unassisted pull-up set, with its workout date. See pullUpBests for the rule.
+export function pullUpBest(workouts: readonly SummaryWorkout[]): PullUpBest | null {
+  return pullUpBests(workouts).unassisted;
 }

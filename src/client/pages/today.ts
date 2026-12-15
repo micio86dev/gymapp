@@ -13,7 +13,7 @@ import {
 } from '../store';
 import { clearRest, getActiveWorkoutId, saveClock, setActiveWorkoutId } from '../timers-store';
 import { workoutClockStart } from '../../lib/timers';
-import { currentStreak, pullUpBest, workoutsThisWeek } from '../../lib/summary';
+import { currentStreak, pullUpBests, workoutsThisWeek } from '../../lib/summary';
 import {
   askDelete,
   cancelDelete,
@@ -79,7 +79,7 @@ export async function mountToday(): Promise<void> {
   }
 
   function summaryCard(workouts: WorkoutRow[], now: number): HTMLElement {
-    const best = pullUpBest(workouts);
+    const bests = pullUpBests(workouts);
     const chip = (label: string, value: string, detail?: string) =>
       h('div', { class: 'chip' }, h('span', { class: 'label' }, label), h('strong', {}, value), ...(detail ? [h('span', { class: 'muted' }, detail)] : []));
     return h(
@@ -87,9 +87,12 @@ export async function mountToday(): Promise<void> {
       { class: 'summary', 'aria-label': t('home.summaryLabel') },
       chip(t('home.week'), String(workoutsThisWeek(workouts, now))),
       chip(t('home.streak'), String(currentStreak(workouts, now))),
-      best === null
+      bests.unassisted === null
         ? chip(t('home.pullUpBest'), t('home.pullUpNone'))
-        : chip(t('home.pullUpBest'), String(best.reps), formatDate(best.date)),
+        : chip(t('home.pullUpBest'), String(bests.unassisted.reps), formatDate(bests.unassisted.date)),
+      bests.withWeight === null
+        ? chip(t('home.pullUpWeighted'), t('home.pullUpNone'))
+        : chip(t('home.pullUpWeighted'), `${bests.withWeight.reps}${t('common.separator')}${bests.withWeight.weightKg} ${t('unit.kg')}`, formatDate(bests.withWeight.date)),
     );
   }
 
