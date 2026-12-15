@@ -38,6 +38,9 @@ describe('currentStreak', () => {
   it('breaks on a missed day', () => {
     expect(currentStreak([finished(0), finished(2)], NOW)).toBe(1);
   });
+  it('ignores a workout dated after now', () => {
+    expect(currentStreak([finished(-1)], NOW)).toBe(0);
+  });
   it('is zero with no recent workout', () => {
     expect(currentStreak([finished(5)], NOW)).toBe(0);
   });

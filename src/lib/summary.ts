@@ -21,8 +21,6 @@ export function workoutsThisWeek(workouts: readonly SummaryWorkout[], now: numbe
   return workouts.filter((w) => w.status === 'finished' && w.startedAt > since && w.startedAt <= now).length;
 }
 
-// Consecutive days with a finished workout, counting back from today. A streak still alive if the last
-// workout was yesterday (today's session not done yet) keeps its count.
 // Steps back one calendar day. Subtracting 24 h would skip a day across a daylight-saving change.
 // The date is kept at noon so no local-time gap can move it onto the wrong day.
 function previousDay(ms: number): number {
@@ -30,8 +28,12 @@ function previousDay(ms: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, 12).getTime();
 }
 
+// Consecutive days with a finished workout, counting back from today. A streak still alive if the last
+// workout was yesterday (today's session not done yet) keeps its count. Workouts dated after `now` are ignored.
 export function currentStreak(workouts: readonly SummaryWorkout[], now: number): number {
-  const days = new Set(workouts.filter((w) => w.status === 'finished').map((w) => dayKey(w.startedAt)));
+  const days = new Set(
+    workouts.filter((w) => w.status === 'finished' && w.startedAt <= now).map((w) => dayKey(w.startedAt)),
+  );
   let cursor = now;
   if (!days.has(dayKey(cursor))) cursor = previousDay(cursor);
   let streak = 0;
