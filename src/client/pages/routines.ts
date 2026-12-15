@@ -110,7 +110,7 @@ export async function mountRoutines(): Promise<void> {
           h(
             'div',
             { class: 'card editor-row' },
-            h('div', { class: 'row' }, exerciseThumb(d.name, 44), h('strong', {}, d.name)),
+            h('div', { class: 'row' }, exerciseThumb(d.name, 64), h('strong', {}, d.name)),
             h(
               'div',
               { class: 'row wrap' },

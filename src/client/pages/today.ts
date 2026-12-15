@@ -122,7 +122,7 @@ export async function mountToday(): Promise<void> {
       'section',
       { class: 'card routine-card' },
       h('strong', { class: 'routine-name' }, routine.name),
-      h('div', { class: 'row wrap thumbs' }, ...routine.exercises.map((e) => exerciseThumb(e.name, 36))),
+      h('div', { class: 'row wrap thumbs' }, ...routine.exercises.map((e) => exerciseThumb(e.name, 56))),
       h(
         'span',
         { class: 'muted' },

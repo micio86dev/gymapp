@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const OUT = join(process.cwd(), 'public', 'exercises');
 const INK = '#e4e4e7';
-const MUTED = '#52525b';
+const MUTED = '#8b8b96';  // equipment and floor: about 5:1 on the card background (was 2.3:1)
 const ACCENT = '#22c55e';
 const FLOOR = 186;
 
@@ -42,15 +42,17 @@ const STAND = {
 const POSES = {
   'pull-ups': {
     p: { head: [100, 64], sh: [100, 86], hip: [100, 134], arms: [[[76, 60], [90, 24]]], legs: [[[108, 164], [104, FLOOR]]] },
-    eq: bar(30, 170, 20),
+    // Chin rises above the bar: an accent arrow up beside the head.
+    eq: bar(30, 170, 20) + line([[144, 96], [144, 44]], ACCENT, 4, 'marker-end="url(#arr)"'),
   },
   'band-assisted-pull-ups': {
     p: { head: [100, 64], sh: [100, 86], hip: [100, 134], arms: [[[76, 60], [90, 24]]], legs: [[[108, 164], [104, FLOOR]]] },
-    eq: bar(30, 170, 20) + band([112, 22], [110, 156]),
+    eq: bar(30, 170, 20) + line([[112, 22], [110, 156]], ACCENT, 6, 'stroke-dasharray="8 5"'),
   },
   'pull-up-negatives': {
-    p: { head: [100, 54], sh: [100, 80], hip: [100, 128], arms: [[[96, 50], [92, 22]]], legs: [[[106, 160], [102, FLOOR]]] },
-    eq: bar(30, 170, 20) + line([[60, 60], [60, 100]], ACCENT, 3, 'marker-end="url(#arr)"'),
+    p: { head: [100, 54], sh: [100, 80], hip: [100, 128], arms: [[[96, 50], [92, 22]]], legs: [[[116, 150], [134, 132]]] },
+    // Lowering on purpose: a thick accent arrow down in front of the body, legs kicked back.
+    eq: bar(30, 170, 20) + line([[58, 58], [58, 112]], ACCENT, 5, 'marker-end="url(#arr)"'),
   },
   'decline-chest-press': {
     p: { head: [54, 124], sh: [70, 120], hip: [128, 134], arms: [[[74, 88], [74, 46]]], legs: [[[140, 150], [164, 168]]] },
@@ -113,12 +115,14 @@ const POSES = {
     eq: floor(20, 190),
   },
   'scapular-pull-ups': {
+    // Arms stay straight; only the shoulder blades move. Two accent arrows down at the shoulders.
     p: { head: [100, 66], sh: [100, 88], hip: [100, 134], arms: [[[100, 56], [100, 24]]], legs: [[[106, 164], [102, FLOOR]]] },
-    eq: bar(30, 170, 20) + line([[124, 84], [124, 112]], ACCENT, 3, 'marker-end="url(#arr)"'),
+    eq: bar(30, 170, 20) + line([[132, 84], [132, 116]], ACCENT, 5, 'marker-end="url(#arr)"') + line([[68, 84], [68, 116]], ACCENT, 5, 'marker-end="url(#arr)"'),
   },
   'dead-hang': {
-    p: { head: [100, 64], sh: [100, 86], hip: [100, 134], arms: [[[100, 55], [100, 24]]], legs: [[[106, 164], [102, FLOOR]]] },
-    eq: bar(30, 170, 20),
+    // Fully hanging, legs straight and still: a timer ring marks the hold.
+    p: { head: [100, 72], sh: [100, 94], hip: [100, 140], arms: [[[100, 62], [100, 24]]], legs: [[[100, 168], [100, 186]]] },
+    eq: bar(30, 170, 20) + `<circle cx="160" cy="52" r="16" fill="none" stroke="${ACCENT}" stroke-width="5"/>` + line([[160, 44], [160, 52], [168, 56]], ACCENT, 4),
   },
   'push-ups': {
     p: { head: [40, 100], sh: [62, 108], hip: [128, 114], arms: [[[70, 150], [62, 186]]], legs: [[[156, 142], [176, 186]]] },
@@ -126,7 +130,8 @@ const POSES = {
   },
   'feet-assisted-pull-ups': {
     p: { head: [100, 64], sh: [100, 86], hip: [100, 134], arms: [[[76, 60], [90, 24]]], legs: [[[108, 156], [100, 180]]] },
-    eq: bar(30, 170, 20) + line([[76, 180], [124, 180]], MUTED, 8),
+    // A box under the feet, outlined in accent so the assistance reads at a glance.
+    eq: bar(30, 170, 20) + `<rect x="74" y="166" width="52" height="20" rx="4" fill="none" stroke="${ACCENT}" stroke-width="5"/>`,
   },
   'glute-bridge': {
     p: { head: [44, 168], sh: [64, 172], hip: [110, 120], arms: [[[80, 178], [98, 186]]], legs: [[[146, 150], [156, 186]]] },
