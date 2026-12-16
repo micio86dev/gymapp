@@ -6,6 +6,7 @@ import { SyncEngine, startAutoSync, type SyncStatus } from './sync';
 import { t, translateDom } from './i18n';
 import { syncDisplayFor, type SyncPrimaryLabel } from '../lib/sync-state';
 import { mountRestBar } from './rest-bar';
+import { getActiveWorkoutId } from './timers-store';
 
 export interface AppContext {
   db: IDBDatabase;
@@ -54,9 +55,12 @@ export interface BootOptions {
 export async function bootShell(options: BootOptions = {}): Promise<AppContext> {
   const app = await getApp();
   translateDom();
+  // The rest timer is shown only while a workout is active, and only on signed-in pages (the login page has no sync).
   const restBar = document.getElementById('rest-bar');
-  // The rest timer belongs to signed-in pages; the login page has no sync and no timer.
-  if (restBar && options.sync !== false) void mountRestBar(app.db, restBar);
+  if (restBar && options.sync !== false && (await getActiveWorkoutId(app.db))) {
+    restBar.hidden = false;
+    void mountRestBar(app.db, restBar);
+  }
   const indicator = document.getElementById('sync-status');
   if (indicator) {
     indicator.addEventListener('click', () => {

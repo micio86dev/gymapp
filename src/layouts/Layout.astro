@@ -31,7 +31,7 @@ const { titleKey, sync = true, nav = true } = Astro.props;
     <header class="topbar">
       <h1 data-i18n={titleKey}>{titleKey}</h1>
       <button id="sync-status" class="sync" type="button" data-state="idle">…</button>
-      <div id="rest-bar" class="rest-bar" role="group" aria-label="Rest"></div>
+      <div id="rest-bar" class="rest-bar" role="group" aria-label="Rest" hidden></div>
     </header>
     <main class="content">
       <slot />
