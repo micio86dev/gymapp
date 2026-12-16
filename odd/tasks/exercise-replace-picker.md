@@ -16,9 +16,9 @@ S9 (assumption): exercise deletion during a workout is out of scope.
 ## Tasks
 T1 | S2, S6 | lib: bundled catalog names and picker suggestions (pure) | inline | pending
 T2 | S4, S5, S7, S8 | lib: routine-changes plans replacements from workout swaps (pure) | inline | pending
-T1b | S2 | lib: exercises of one muscle group, user spelling first, one entry per exercise (pure) | inline | pending (reopened by L3)
-T3 | S1, S2, S10 | client: full-screen group-to-grid modal, same component; routine editor add and replace | inline | reopened by L3
-T4 | S3, S4, S5, S7, S10 | client: workout add and replace through the same modal; finish confirm lists replacements; routine updated on yes | inline | reopened by L3
+T1b | S2 | lib: exercises of one muscle group, user spelling first, one entry per exercise (pure) | inline | done (tests green)
+T3 | S1, S2, S10 | client: full-screen group-to-grid modal (src/client/exercise-sheet.ts), same component; routine editor add and replace | inline | done in code, not yet verified in a browser
+T4 | S3, S4, S5, S7, S10 | client: workout add and replace through the same modal; finish confirm lists replacements; routine updated on yes | inline | done in code, not yet verified in a browser
 T5 | all | verification: tests, typecheck, build, browser check | inline | pending
 
 ## Log
@@ -26,3 +26,5 @@ L1 (user, verbatim): "Dovresti avere un database di tutti gli esercizi più cono
 L2 (finding): the existing finish confirm covers added exercises and rest changes only. Replacement is new. The bundled "database" is 23 exercises with drawings (public/exercises). Other names get the muscle-group drawing.
 L3 (user, 2026-12-16, verbatim): "Anzi mi correggo, io lo vedo già una specie di autocomplete all'interno dell'inserimento di un nuovo esercizio, magari potremmo migliorarlo un pochino come esperienza utente, potremmo fare una specie di pagina a tutto schermo, un modale a tutto schermo che ti faccia selezionare il gruppo muscolare, quindi per esempio petto, e poi da lì escono tutti gli esercizi legati a quel gruppo muscolare e posso sia vederli e cliccarli velocemente tramite dei riquadri veramente a cards, vedi tu come fare che ci entrino più esercizi possibile, sia chiaro l'esercizio magari soltanto con avatar in nome di esercizio, puoi fare una griglia in modo che clicco e viene inserito quell'esercizio già con la possibilità di inserire le serie e ripetizioni che voglio fare dentro la scheda questo sistema qui come ti dicevo prima deve essere disponibile identico sia all'interno di inserimento e modifica schede e sia durante l'allineamento in modo che sia lo stesso identico componente"
 Decision (assistant, L3): groups come from the existing muscle-group drawing mapping (groupFor). Exercises with no group appear under "Altro". A text field in the modal still accepts a name not in the catalog. Only the picker UI changes; T2 and the routine-change rules stay as they are.
+L4 (assistant, verification): npx vitest run 57 files / 424 tests green (before the group tests: 23 for T1-T2; group tests 5). npx tsc --noEmit clean. npx astro build complete. Browser check: not run yet.
+Decision (assistant, L4): sets and reps typed in the modal during a workout are planned for the routine (stored on this device with the swaps) and written at finish only when the user confirms. The workout itself gets no sets rows.

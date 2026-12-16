@@ -22,9 +22,22 @@ export interface WorkoutSwap {
   name: string;
 }
 
+// Sets and reps chosen in the exercise modal for an exercise added during this workout. Kept on this device.
+export interface WorkoutPlanTarget {
+  workoutExerciseId: string;
+  targetSets: number | null;
+  targetReps: string | null;
+}
+
+// Everything this device remembers about a workout's changes to its routine until the user finishes it.
+export interface WorkoutSession {
+  swaps: WorkoutSwap[];
+  targets: WorkoutPlanTarget[];
+}
+
 export interface RoutineChanges {
   // Exercises done in the workout that the routine does not have yet.
-  added: { name: string; restSeconds: number | null }[];
+  added: { name: string; restSeconds: number | null; workoutExerciseId?: string }[];
   // Routine exercises whose rest was set to a different value in the workout.
   restChanged: { routineExerciseId: string; name: string; from: number | null; to: number }[];
   // Routine exercises replaced by another exercise during the workout. Only the name changes.
@@ -67,7 +80,7 @@ export function planRoutineChanges(
     if (!match) {
       if (seenAdded.has(key)) continue;
       seenAdded.add(key);
-      added.push({ name: ex.name, restSeconds: ex.restSeconds });
+      added.push({ name: ex.name, restSeconds: ex.restSeconds, workoutExerciseId: ex.id });
       continue;
     }
     if (seenRoutine.has(match.id)) continue;

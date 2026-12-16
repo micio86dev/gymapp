@@ -3,10 +3,21 @@
 
 import { getMeta, setMeta } from './idb';
 import { restCleared, restInit, restTick, type RestTimer, type WorkoutClock } from '../lib/timers';
+import type { WorkoutSession } from '../lib/routine-changes';
 
 const REST_KEY = 'restTimer';
 const ACTIVE_KEY = 'activeWorkoutId';
 const clockKey = (workoutId: string) => `workoutClock:${workoutId}`;
+const sessionKey = (workoutId: string) => `workoutSession:${workoutId}`;
+
+// Routine replacements and planned sets/reps of one workout. Device-only: the server has no column for them.
+export async function loadSession(db: IDBDatabase, workoutId: string): Promise<WorkoutSession> {
+  return (await getMeta<WorkoutSession>(db, sessionKey(workoutId))) ?? { swaps: [], targets: [] };
+}
+
+export function saveSession(db: IDBDatabase, workoutId: string, session: WorkoutSession): Promise<void> {
+  return setMeta(db, sessionKey(workoutId), session);
+}
 
 export async function loadRest(db: IDBDatabase, durationMs?: number): Promise<RestTimer> {
   return (await getMeta<RestTimer>(db, REST_KEY)) ?? restInit(durationMs);

@@ -268,16 +268,18 @@ export async function startWorkout(db: IDBDatabase, routine: RoutineRow | null):
 }
 
 // The position is read inside the write queue, so two quick taps get two positions, not the same one.
+// Resolves to the id of the new workout exercise, so the caller can attach its planned sets and reps.
 export function addExercise(
   db: IDBDatabase,
   workout: WorkoutRow,
   name: string,
   restSeconds: number | null = null,
-): Promise<void> {
+): Promise<string> {
   return inWriteOrder(async () => {
     const current = await loadWorkout(db, workout.id);
+    const id = newId();
     await putLocal(db, 'workoutExercise', {
-      id: newId(),
+      id,
       workoutId: workout.id,
       name: name.trim(),
       position: current?.exercises.length ?? 0,
@@ -286,6 +288,16 @@ export function addExercise(
       deletedAt: null,
       updatedAt: 0,
     });
+    return id;
+  });
+}
+
+// Replaces the name of one workout exercise. Stored on the workout exercise only: the routine is not touched here.
+export function renameWorkoutExercise(db: IDBDatabase, exercise: ExerciseRow, name: string): Promise<void> {
+  return inWriteOrder(async () => {
+    const stored = await readOne<SyncRecord & ExerciseRow>(db, 'workoutExercises', exercise.id);
+    if (!stored || stored.deletedAt !== null) return;
+    await putLocal(db, 'workoutExercise', { ...stored, name: name.trim(), updatedAt: 0 } as SyncRecord);
   });
 }
 

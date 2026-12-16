@@ -4,14 +4,15 @@ import { keepScreenOnDuringWorkout } from '../wake-lock';
 import { togglePref, type AlertPrefs } from '../../lib/alert-prefs';
 import { artFor } from '../../lib/exercise-art';
 import { lastCompletedSet, nextPendingExercise, previousSetFor } from '../../lib/workout-assist';
-import { nearDuplicateOf } from '../../lib/exercise-names';
+import { exerciseKey, resolveTypedName } from '../../lib/exercise-names';
+import { openExerciseSheet, type SheetPick } from '../exercise-sheet';
 import { t } from '../i18n';
 import { clampRestSeconds, parseNumber } from '../../lib/numbers';
 import { readOne, ValidationError, type SyncRecord } from '../idb';
 import { loadAlertPrefs, requestNotifications, saveAlertPrefs, unlockAudio } from '../alerts';
 import { notifyRestChanged } from '../rest-bar';
 import { FALLBACK_REST_MS, restMsForSet, routineRestSecondsFor } from '../../lib/rest';
-import { planRoutineChanges, type RoutineChanges } from '../../lib/routine-changes';
+import { planRoutineChanges, type RoutineChanges, type WorkoutSession } from '../../lib/routine-changes';
 import { previousSummary, setsRepsLabel } from '../../lib/workout-assist';
 import { deleteStep } from '../../lib/home-actions';
 import {
@@ -19,14 +20,15 @@ import {
   addSet,
   deleteSet,
   deleteWorkout,
+  loadExerciseNames,
   loadRoutines,
   loadWorkout,
   loadWorkouts,
+  renameWorkoutExercise,
   saveRoutine,
   setExerciseRest,
   toggleSetDone,
   updateSet,
-  workoutExerciseNames,
   updateWorkout,
   type ExerciseDraft,
   type ExerciseRow,
@@ -35,8 +37,10 @@ import {
 import {
   clearRest,
   loadClock,
+  loadSession,
   saveClock,
   saveRest,
+  saveSession,
   setActiveWorkoutId,
 } from '../timers-store';
 import {
@@ -141,14 +145,8 @@ export async function mountWorkout(): Promise<void> {
   const history = (await loadWorkouts(db)).filter((w) => w.id !== id);
   const nextCard = h('section', { class: 'card next-card', 'aria-live': 'polite' });
   const undoBtn = h('button', { class: 'btn secondary block', type: 'button', onclick: undoLastSet }, t('workout.undo'));
-  const newExerciseInput = h('input', { type: 'text', placeholder: t('workout.addExercise'), 'aria-label': t('workout.addExercise') }) as HTMLInputElement;
-  const newExerciseRest = h('input', {
-    type: 'number',
-    inputmode: 'numeric',
-    min: 5,
-    placeholder: t('workout.restDefaultPlaceholder'),
-    'aria-label': t('workout.newExerciseRestAria'),
-  }) as HTMLInputElement;
+  // Replacements and planned sets/reps of this workout. Kept on this device until the workout finishes.
+  let session: WorkoutSession = await loadSession(db, id);
   // Shown at finish when this workout changed the routine. Hidden until then; nothing is written before a confirmation.
   const routineConfirm = h('section', { class: 'card routine-confirm' });
   routineConfirm.hidden = true;
@@ -165,17 +163,7 @@ export async function mountWorkout(): Promise<void> {
     nextCard,
     exerciseList,
     undoBtn,
-    h(
-      'section',
-      { class: 'card' },
-      h(
-        'div',
-        { class: 'row wrap' },
-        newExerciseInput,
-        newExerciseRest,
-        h('button', { class: 'btn', type: 'button', onclick: addEx }, t('workout.add')),
-      ),
-    ),
+    h('section', { class: 'card' }, h('button', { class: 'btn block', type: 'button', onclick: () => void openAdd() }, t('workout.addExercise'))),
     routineConfirm,
     h('section', { class: 'card' }, h('label', {}, t('workout.notes'), notes)),
     h('section', { class: 'card' }, h('button', { class: 'btn danger block', type: 'button', onclick: (e: Event) => armDelete(e.currentTarget as HTMLButtonElement) }, t('workout.delete'))),
@@ -210,8 +198,15 @@ export async function mountWorkout(): Promise<void> {
   }
 
   // Target from the routine, the note, and last time's values, shown above the set rows.
+  // The routine exercise this workout exercise stands for: the origin of a replacement, or the one with the same name.
+  function routineExerciseFor(ex: ExerciseRow) {
+    const swap = session.swaps.find((s) => s.workoutExerciseId === ex.id);
+    if (swap) return routineForWorkout?.exercises.find((e) => e.id === swap.routineExerciseId);
+    return routineForWorkout?.exercises.find((e) => exerciseKey(e.name) === exerciseKey(ex.name));
+  }
+
   function exerciseMeta(ex: ExerciseRow): HTMLElement {
-    const target = routineForWorkout?.exercises.find((e) => e.name === ex.name);
+    const target = routineExerciseFor(ex);
     const targetText = setsRepsLabel(target?.targetSets ?? null, target?.targetReps ?? null, t('common.times'));
     const lines: HTMLElement[] = [];
     if (target) {
@@ -255,6 +250,7 @@ export async function mountWorkout(): Promise<void> {
         h('h3', {}, ex.name),
       ),
       exerciseMeta(ex),
+      h('button', { class: 'btn secondary block', type: 'button', onclick: () => void openReplace(ex) }, t('exercise.replace')),
       h('label', { class: 'inline exercise-rest' }, t('workout.exerciseRest') + ' ', exerciseRestInput(ex)),
       h(
         'div',
@@ -422,21 +418,73 @@ export async function mountWorkout(): Promise<void> {
     await reload();
   }
 
-  async function addEx(): Promise<void> {
-    const typed = newExerciseInput.value.trim();
-    if (!typed) return;
-    // A near duplicate of an exercise already in the history uses that spelling, and the user is told so:
-    // no second spelling of the same exercise is created silently.
-    const known = await workoutExerciseNames(db);
-    const near = nearDuplicateOf(typed, known);
-    const name = near ?? typed;
-    // The typed name stays in the box until the save succeeds, so a failed save does not lose it.
-    const typedRest = parseNumber(newExerciseRest.value);
-    const restSeconds = typedRest === null ? null : clampRestSeconds(typedRest);
-    await mutate(() => addExercise(db, workout!, name, restSeconds));
-    newExerciseInput.value = '';
-    newExerciseRest.value = '';
+  // The same exercise modal as the routine editor. Sets and reps are planned for the routine, offered at finish.
+  async function openAdd(): Promise<void> {
+    const knownNames = await loadExerciseNames(db);
+    openExerciseSheet({
+      mode: 'add',
+      knownNames,
+      onPick: ({ name, sets, reps, rest }: SheetPick) => void addFromSheet(name, sets, reps, rest, knownNames),
+    });
+  }
+
+  async function addFromSheet(
+    typed: string,
+    sets: number | null,
+    reps: string | null,
+    rest: number | null,
+    knownNames: readonly string[],
+  ): Promise<void> {
+    // A near duplicate of a name already in use is added under that spelling, and the user is told so.
+    const { name, near } = resolveTypedName(typed, knownNames);
+    let newId: string;
+    try {
+      newId = await addExercise(db, workout!, name, rest);
+    } catch (err) {
+      toast(err instanceof ValidationError ? t('error.invalidValue') : t('error.couldNotSave'));
+      return;
+    }
+    if (sets !== null || reps !== null) {
+      session = { ...session, targets: [...session.targets, { workoutExerciseId: newId, targetSets: sets, targetReps: reps }] };
+      try {
+        await saveSession(db, id!, session);
+      } catch {
+        toast(t('error.couldNotSave'));
+      }
+    }
     if (near) toast(t('workout.useExisting', { name: near }));
+    void engine.sync();
+    await reload();
+  }
+
+  async function openReplace(ex: ExerciseRow): Promise<void> {
+    const knownNames = await loadExerciseNames(db);
+    openExerciseSheet({
+      mode: 'replace',
+      knownNames,
+      onPick: ({ name }: SheetPick) => void replaceExercise(ex, resolveTypedName(name, knownNames).name),
+    });
+  }
+
+  // The name changes on this workout exercise now. The routine changes only after the user confirms at finish.
+  async function replaceExercise(ex: ExerciseRow, name: string): Promise<void> {
+    if (exerciseKey(name) === exerciseKey(ex.name)) return;
+    const routineEx = routineExerciseFor(ex);
+    const next: WorkoutSession = {
+      ...session,
+      swaps: routineEx
+        ? [...session.swaps.filter((s) => s.workoutExerciseId !== ex.id), { workoutExerciseId: ex.id, routineExerciseId: routineEx.id, name }]
+        : session.swaps,
+    };
+    try {
+      await renameWorkoutExercise(db, ex, name);
+      await saveSession(db, id!, next);
+    } catch {
+      toast(t('error.couldNotSave'));
+      return;
+    }
+    session = next;
+    void engine.sync();
     await reload();
   }
 
@@ -454,8 +502,8 @@ export async function mountWorkout(): Promise<void> {
   async function finish(): Promise<void> {
     if (!isActive) return;
     const latest = await loadWorkout(db, id!);
-    const changes = routineForWorkout && latest ? planRoutineChanges(routineForWorkout, latest.exercises) : null;
-    if (changes && (changes.added.length > 0 || changes.restChanged.length > 0)) {
+    const changes = routineForWorkout && latest ? planRoutineChanges(routineForWorkout, latest.exercises, session.swaps) : null;
+    if (changes && (changes.added.length > 0 || changes.restChanged.length > 0 || changes.replaced.length > 0)) {
       showRoutineConfirm(changes);
       return;
     }
@@ -464,6 +512,7 @@ export async function mountWorkout(): Promise<void> {
 
   function showRoutineConfirm(changes: RoutineChanges): void {
     const lines = [
+      ...changes.replaced.map((c) => h('li', {}, t('workout.routineReplaceLine', { from: c.from, to: c.to }))),
       ...changes.added.map((a) =>
         h('li', {}, t('workout.routineAddLine', { name: a.name, rest: a.restSeconds ?? t('workout.noValue') })),
       ),
@@ -500,9 +549,10 @@ export async function mountWorkout(): Promise<void> {
     if (!isActive) return;
     if (changes && routineForWorkout) {
       const r = routineForWorkout;
+      const renamed = new Map(changes.replaced.map((c) => [c.routineExerciseId, c.to]));
       const exercises: ExerciseDraft[] = r.exercises.map((e) => ({
         id: e.id,
-        name: e.name,
+        name: renamed.get(e.id) ?? e.name,
         targetSets: e.targetSets,
         targetReps: e.targetReps,
         notes: e.notes,
@@ -511,10 +561,11 @@ export async function mountWorkout(): Promise<void> {
         band: e.band,
       }));
       for (const a of changes.added) {
+        const planned = session.targets.find((x) => x.workoutExerciseId === a.workoutExerciseId);
         exercises.push({
           name: a.name,
-          targetSets: null,
-          targetReps: null,
+          targetSets: planned?.targetSets ?? null,
+          targetReps: planned?.targetReps ?? null,
           notes: null,
           restSeconds: a.restSeconds,
           suggestedWeightKg: null,
@@ -545,6 +596,9 @@ export async function mountWorkout(): Promise<void> {
     }
     clock = finishedClock;
     await saveClock(db, id!, clock);
+    // The replacements and planned sets/reps were offered (or declined) above: they do not outlive the workout.
+    session = { swaps: [], targets: [] };
+    await saveSession(db, id!, session);
     await setActiveWorkoutId(db, null);
     await clearRest(db);
     void engine.sync();
