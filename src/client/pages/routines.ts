@@ -203,11 +203,12 @@ export async function mountRoutines(): Promise<void> {
         onPick: ({ name }: SheetPick) => {
           const row = drafts[i];
           if (!row) return;
-          const resolved = resolveTypedName(name, knownNames).name;
+          const { name: resolved, near } = resolveTypedName(name, knownNames);
           if (isAlreadyIn(resolved, drafts.filter((_, k) => k !== i).map((d) => d.name))) {
             toast(t('exercise.alreadyAdded', { name: resolved }));
             return;
           }
+          if (near) toast(t('workout.useExisting', { name: near }));
           row.name = resolved;
           paint();
         },
