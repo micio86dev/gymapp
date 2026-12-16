@@ -476,10 +476,17 @@ export async function mountWorkout(): Promise<void> {
         ? [...session.swaps.filter((s) => s.workoutExerciseId !== ex.id), { workoutExerciseId: ex.id, routineExerciseId: routineEx.id, name }]
         : session.swaps,
     };
+    // The session is written first: if the rename then fails, the previous session is written back, so the swap is never half kept.
+    const previous = session;
     try {
-      await renameWorkoutExercise(db, ex, name);
       await saveSession(db, id!, next);
+      await renameWorkoutExercise(db, ex, name);
     } catch {
+      try {
+        await saveSession(db, id!, previous);
+      } catch {
+        // Nothing more can be done here: the next finish reads whatever was stored.
+      }
       toast(t('error.couldNotSave'));
       return;
     }
