@@ -9,6 +9,7 @@ Branch `feature/exercise-details`, merged `--no-ff` into `main`; push to `origin
 - S3: "Fai contenuti sempre dinamici in database, puoi usare migrazioni e seeders se necessario."
 - S4: "Quando completi mergia tutto con Git flow sempre, testa in locale e Deploya in produzione."
 - S5: "Molto belle le statistiche però non vedo l' andamento per ogni gruppo muscolare. Un grafico per gruppo muscolare senza selettore singolo gruppo sarebbe ottimo mostrarlo prima della lista allenamenti fatti"
+- S6: "nei grafici dei gruppi muscolari nello storico voglio capire se sto migliorando. Non so però se meglio farlo sui massimali come reps x peso massimo. Oppure se il dato per volume sia lo stesso. Fai tu"
 - Assumptions: content is editable in the app; seeded content covers the catalog and shipped routines; other names get an empty detail to fill in.
 
 ## Tasks
@@ -23,3 +24,5 @@ Branch `feature/exercise-details`, merged `--no-ff` into `main`; push to `origin
 - L2 (2026-12-16): "Molto belle le statistiche però non vedo l' andamento per ogni gruppo muscolare. Un grafico per gruppo muscolare senza selettore singolo gruppo sarebbe ottimo mostrarlo prima della lista allenamenti fatti"
 - Finding: per-group charts already existed as 48px bars with no dates or values; replaced with full-width charts. The routine list users see is the home page; /routines without params redirects.
 - Evidence: 524 tests, typecheck clean, production build driven in Chromium (home list, editor, workout, edit reaching SQLite, offline description, offline video message), history screenshot with synthetic data.
+- L3 (2026-12-16): "Ah ok, sì nei grafici dei gruppi muscolari nello storico voglio capire se sto migliorando. Non so però se meglio farlo sui massimali come reps x peso massimo. Oppure se il dato per volume sia lo stesso. Fai tu"
+- Decision: default history view is improvement per group (best estimated 1RM per exercise vs its first period, reps or seconds without weight, averaged per group); sets and volume stay selectable.
