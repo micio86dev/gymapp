@@ -1,7 +1,7 @@
 // gymapp service worker: caches the app shell and static assets so the app opens offline.
 // Data never lives here: all workout data is in IndexedDB on the device.
 // Bumped with the install metadata and the illustrations: the new worker caches them and drops the old cache.
-const VERSION = 'gymapp-v9';
+const VERSION = 'gymapp-v10';
 // Pages are cached only while the user is signed in: the app asks for this with a "warm" message after the
 // home loads. Caching them at install would store the sign-in redirect instead of the page.
 const PAGES = ['/', '/workout', '/routines', '/history', '/data'];

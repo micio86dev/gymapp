@@ -148,6 +148,10 @@ label input, label select, label textarea { color: var(--text); }
   cursor: pointer;
 }
 .check.on { background: var(--accent); color: #03130a; border-color: var(--accent); }
+.set-timed { display: grid; gap: 8px; }
+.set-stopwatch { display: flex; align-items: center; justify-content: space-between; min-height: 64px; }
+.set-stopwatch.running { background: var(--danger); color: #fff; }
+.set-stopwatch-time { font-size: 28px; font-variant-numeric: tabular-nums; }
 
 .tabbar {
   position: fixed;

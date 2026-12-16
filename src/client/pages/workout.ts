@@ -38,6 +38,7 @@ import {
   type ExerciseRow,
   type SetRow,
 } from '../store';
+import { loadSetStopwatch, startSetStopwatch, stopSetStopwatch, type SetStopwatch } from '../set-stopwatch';
 import {
   clearRest,
   loadClock,
@@ -77,6 +78,11 @@ export async function mountWorkout(): Promise<void> {
 
   // Workout clock: stored per workout; rebuilt from the workout record if the meta entry is missing.
   let clock: WorkoutClock = (await loadClock(db, id)) ?? workoutClockRestore(workout);
+
+  // Stopwatch of the set being held right now, if any. Restored from storage, so a reload keeps it running.
+  let stopwatch: SetStopwatch | null = isActive ? await loadSetStopwatch(db, id) : null;
+  let stopwatchTimeEl: HTMLElement | null = null;
+  let stopwatchBusy = false;
 
   // The rest timer is not drawn here: it lives in the top bar (client/rest-bar.ts) on every page.
 
@@ -253,6 +259,7 @@ export async function mountWorkout(): Promise<void> {
       const kind = parseKind(select.value);
       if (!kind) return;
       void mutate(async () => {
+        if (ex.sets.some((s) => s.id === stopwatch?.setId)) await stopStopwatch();
         await setExerciseKind(db, ex, kind);
         await reload();
       });
@@ -337,6 +344,45 @@ export async function mountWorkout(): Promise<void> {
     await reload();
   }
 
+  async function stopStopwatch(): Promise<void> {
+    await stopSetStopwatch(db, id!, Date.now());
+    stopwatch = null;
+  }
+
+  // One tap starts the set from zero, the next tap stops it and stores the seconds.
+  async function toggleStopwatch(s: SetRow): Promise<void> {
+    if (stopwatchBusy) return;
+    stopwatchBusy = true;
+    try {
+      if (stopwatch?.setId === s.id) await stopStopwatch();
+      else stopwatch = await startSetStopwatch(db, id!, s.id, Date.now());
+      void engine.sync();
+    } catch {
+      toast(t('error.couldNotSave'));
+    } finally {
+      stopwatchBusy = false;
+    }
+    await reload();
+  }
+
+  function stopwatchButton(ex: ExerciseRow, s: SetRow, index: number, recorded: number | null): HTMLElement {
+    const running = stopwatch?.setId === s.id;
+    const time = h('strong', { class: 'set-stopwatch-time' }, formatDuration(running ? Date.now() - stopwatch!.startedAt : (recorded ?? 0) * 1000));
+    if (running) stopwatchTimeEl = time;
+    const action = running ? 'workout.stopwatchStop' : recorded === null ? 'workout.stopwatchStart' : 'workout.stopwatchRestart';
+    return h(
+      'button',
+      {
+        class: `btn block set-stopwatch ${running ? 'running' : 'secondary'}`,
+        type: 'button',
+        'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t(action) }),
+        onclick: () => void toggleStopwatch(s),
+      },
+      h('span', {}, t(action)),
+      time,
+    );
+  }
+
   function setRow(ex: ExerciseRow, s: SetRow, index: number): HTMLElement {
     const ghost = previousSetFor(history, ex.name, index);
     const weight = h('input', {
@@ -358,6 +404,8 @@ export async function mountWorkout(): Promise<void> {
       'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t(timed ? 'aria.seconds' : 'aria.reps') }),
       value: current ?? '',
       placeholder: previous !== null ? String(previous) : '',
+      // While the stopwatch runs, stopping it writes this field: typing would be overwritten.
+      disabled: stopwatch?.setId === s.id,
       oninput: (e: Event) => {
         const typed = parseNumber((e.target as HTMLInputElement).value);
         editSet(s, timed ? { durationSec: typed, reps: null } : { reps: typed });
@@ -391,13 +439,16 @@ export async function mountWorkout(): Promise<void> {
         type: 'button',
         'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.delete') }),
         onclick: () => mutate(async () => {
+          if (stopwatch?.setId === s.id) await stopStopwatch();
           await deleteSet(db, s);
           await reload();
         }),
       },
       t('glyph.remove'),
     );
-    return h('div', { class: 'set-row' }, h('span', { class: 'idx' }, index + 1), weight, reps, band, done, remove);
+    const row = h('div', { class: 'set-row' }, h('span', { class: 'idx' }, index + 1), weight, reps, band, done, remove);
+    if (!timed || !isActive) return row;
+    return h('div', { class: 'set-timed' }, row, stopwatchButton(ex, s, index, current));
   }
 
   // Rest per exercise, typed on the card. Empty means no rest of its own: the routine rest or the default applies.
@@ -439,6 +490,15 @@ export async function mountWorkout(): Promise<void> {
   }
 
   async function completeSet(ex: ExerciseRow, s: SetRow): Promise<void> {
+    // Ticking a set that is still being timed stops it first, so its seconds are not lost.
+    if (stopwatch?.setId === s.id) {
+      try {
+        await stopStopwatch();
+      } catch {
+        toast(t('error.couldNotSave'));
+        return;
+      }
+    }
     const nowDone = await toggleSetDone(db, s.id).catch(() => {
       toast(t('error.couldNotSave'));
       return null;
@@ -560,6 +620,15 @@ export async function mountWorkout(): Promise<void> {
   // Finish asks once about routine changes made in this workout (added exercises, new rests). Nothing is written before a yes.
   async function finish(): Promise<void> {
     if (!isActive) return;
+    if (stopwatch) {
+      try {
+        await stopStopwatch();
+      } catch {
+        toast(t('error.couldNotSave'));
+        return;
+      }
+      await reload();
+    }
     const latest = await loadWorkout(db, id!);
     const changes = routineForWorkout && latest ? planRoutineChanges(routineForWorkout, latest.exercises, session.swaps) : null;
     if (changes && (changes.added.length > 0 || changes.restChanged.length > 0 || changes.replaced.length > 0)) {
@@ -703,6 +772,7 @@ export async function mountWorkout(): Promise<void> {
     clockBtn.textContent = clock.status === 'running' ? t('workout.pause') : t('workout.resume');
     clockBtn.disabled = !isActive;
     finishBtn.disabled = !isActive;
+    if (stopwatch && stopwatchTimeEl) stopwatchTimeEl.textContent = formatDuration(now - stopwatch.startedAt);
   }
 
   if (isActive) keepScreenOnDuringWorkout();
