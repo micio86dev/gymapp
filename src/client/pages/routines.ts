@@ -2,10 +2,9 @@ import { getApp } from '../app';
 import { h, byId, toast } from '../dom';
 import { t } from '../i18n';
 import { exerciseThumb } from '../exercise-thumb';
-import { parseSetCount } from '../../lib/numbers';
-import { exerciseSuggestions, resolveTypedName } from '../../lib/exercise-names';
-import { latestGate } from '../../lib/latest-request';
+import { resolveTypedName } from '../../lib/exercise-names';
 import { duplicateItem, moveItem, parseBand, parseRestSeconds, parseSuggestedWeight, parseTargetSets } from '../../lib/routine-drafts';
+import { openExerciseSheet, type SheetPick } from '../exercise-sheet';
 import { ValidationError } from '../idb';
 import {
   deleteRoutine,
@@ -94,28 +93,6 @@ export async function mountRoutines(): Promise<void> {
       : [];
     const nameInput = h('input', { type: 'text', value: routine?.name ?? '', 'aria-label': t('routines.name') }) as HTMLInputElement;
     const list = h('div', { class: 'stack' });
-    const newName = h('input', { type: 'text', placeholder: t('routines.exerciseName'), 'aria-label': t('routines.exerciseName') }) as HTMLInputElement;
-    const newSets = h('input', { type: 'text', inputmode: 'numeric', placeholder: t('routines.sets'), 'aria-label': t('routines.sets') }) as HTMLInputElement;
-    const newReps = h('input', { type: 'text', placeholder: t('routines.reps'), 'aria-label': t('routines.reps') }) as HTMLInputElement;
-    // Suggestions come from names already used (routines and history). Read at each keystroke, not at page load,
-    // because a fresh device fills its local data only after the first sync.
-    const suggestions = h('datalist', { id: 'exercise-suggestions' });
-    newName.setAttribute('list', 'exercise-suggestions');
-    newName.setAttribute('autocomplete', 'off');
-    // A slow read for an earlier keystroke must not overwrite the list for the current one.
-    const suggestionGate = latestGate();
-    newName.addEventListener('input', async () => {
-      const request = suggestionGate.next();
-      try {
-        const known = await loadExerciseNames(db);
-        if (!suggestionGate.isCurrent(request)) return;
-        suggestions.replaceChildren(...exerciseSuggestions(newName.value, known).map((n) => h('option', { value: n })));
-      } catch {
-        // Suggestions are a convenience: when the local read fails, the list is simply empty.
-        suggestions.replaceChildren();
-      }
-    });
-
     function paint(): void {
       list.replaceChildren(
         ...drafts.map((d, i) =>
@@ -191,6 +168,7 @@ export async function mountRoutines(): Promise<void> {
               h('button', { class: 'btn secondary', type: 'button', disabled: i === 0, onclick: () => move(i, -1), 'aria-label': t('routines.moveUp') }, t('glyph.up')),
               h('button', { class: 'btn secondary', type: 'button', disabled: i === drafts.length - 1, onclick: () => move(i, 1), 'aria-label': t('routines.moveDown') }, t('glyph.down')),
               h('button', { class: 'btn secondary', type: 'button', onclick: () => duplicate(i), 'aria-label': t('routines.duplicateExercise') }, t('routines.duplicateExercise')),
+              h('button', { class: 'btn secondary', type: 'button', onclick: () => void replaceAt(i) }, t('exercise.replace')),
               h('button', { class: 'btn danger', type: 'button', onclick: () => { drafts.splice(i, 1); paint(); }, 'aria-label': t('routines.removeExercise') }, t('glyph.remove')),
             ),
           ),
@@ -211,6 +189,36 @@ export async function mountRoutines(): Promise<void> {
     function replaceDrafts(next: ExerciseDraft[]): void {
       drafts.splice(0, drafts.length, ...next);
       paint();
+    }
+
+    // The same modal as the workout: a group, then a card. Replacing keeps the row's sets, reps, rest and notes.
+    async function replaceAt(i: number): Promise<void> {
+      const knownNames = await loadExerciseNames(db);
+      openExerciseSheet({
+        mode: 'replace',
+        knownNames,
+        onPick: ({ name }: SheetPick) => {
+          const row = drafts[i];
+          if (!row) return;
+          row.name = resolveTypedName(name, knownNames).name;
+          paint();
+        },
+      });
+    }
+
+    async function addFromSheet(): Promise<void> {
+      const knownNames = await loadExerciseNames(db);
+      openExerciseSheet({
+        mode: 'add',
+        knownNames,
+        onPick: ({ name, sets, reps, rest }: SheetPick) => {
+          // A near duplicate of a name already in use is added under that spelling, and the user is told so.
+          const { name: resolved, near } = resolveTypedName(name, knownNames);
+          if (near) toast(t('workout.useExisting', { name: near }));
+          drafts.push({ name: resolved, targetSets: sets, targetReps: reps, notes: null, restSeconds: rest, suggestedWeightKg: null, band: null });
+          paint();
+        },
+      });
     }
 
     async function save(): Promise<void> {
@@ -235,38 +243,7 @@ export async function mountRoutines(): Promise<void> {
       h(
         'section',
         { class: 'card' },
-        h('h3', {}, t('routines.addExercise')),
-        newName,
-        suggestions,
-        h('div', { class: 'row' }, newSets, newReps),
-        h(
-          'button',
-          {
-            class: 'btn secondary block',
-            type: 'button',
-            onclick: async () => {
-              const typed = newName.value.trim();
-              if (!typed) return;
-              // A near duplicate of a name already in use is added under that spelling, and the user is told so.
-              let resolved: { name: string; near: string | null };
-              try {
-                resolved = resolveTypedName(typed, await loadExerciseNames(db));
-              } catch {
-                toast(t('error.couldNotSave'));
-                return;
-              }
-              const { name, near } = resolved;
-              if (near) toast(t('workout.useExisting', { name: near }));
-              const sets = parseSetCount(newSets.value);
-              drafts.push({ name, targetSets: sets, targetReps: newReps.value.trim() || null, notes: null, restSeconds: null, suggestedWeightKg: null, band: null });
-              newName.value = '';
-              newSets.value = '';
-              newReps.value = '';
-              paint();
-            },
-          },
-          t('workout.add'),
-        ),
+        h('button', { class: 'btn block', type: 'button', onclick: () => void addFromSheet() }, t('routines.addExercise')),
       ),
       h('section', { class: 'card' }, h('button', { class: 'btn block', type: 'button', onclick: save }, t('routines.save'))),
       h('a', { class: 'btn secondary block', href: '/routines' }, t('routines.back')),
