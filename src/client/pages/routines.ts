@@ -3,6 +3,7 @@ import { h, byId, toast } from '../dom';
 import { t } from '../i18n';
 import { exerciseThumb } from '../exercise-thumb';
 import { resolveTypedName } from '../../lib/exercise-names';
+import { isAlreadyIn } from '../../lib/exercise-availability';
 import { duplicateItem, moveItem, parseBand, parseRestSeconds, parseSuggestedWeight, parseTargetSets } from '../../lib/routine-drafts';
 import { openExerciseSheet, type SheetPick } from '../exercise-sheet';
 import { ValidationError } from '../idb';
@@ -197,10 +198,16 @@ export async function mountRoutines(): Promise<void> {
       openExerciseSheet({
         mode: 'replace',
         knownNames,
+        usedNames: drafts.map((d) => d.name),
         onPick: ({ name }: SheetPick) => {
           const row = drafts[i];
           if (!row) return;
-          row.name = resolveTypedName(name, knownNames).name;
+          const resolved = resolveTypedName(name, knownNames).name;
+          if (isAlreadyIn(resolved, drafts.map((d) => d.name))) {
+            toast(t('exercise.alreadyAdded', { name: resolved }));
+            return;
+          }
+          row.name = resolved;
           paint();
         },
       });
@@ -211,9 +218,14 @@ export async function mountRoutines(): Promise<void> {
       openExerciseSheet({
         mode: 'add',
         knownNames,
+        usedNames: drafts.map((d) => d.name),
         onPick: ({ name, sets, reps, rest }: SheetPick) => {
           // A near duplicate of a name already in use is added under that spelling, and the user is told so.
           const { name: resolved, near } = resolveTypedName(name, knownNames);
+          if (isAlreadyIn(resolved, drafts.map((d) => d.name))) {
+            toast(t('exercise.alreadyAdded', { name: resolved }));
+            return;
+          }
           if (near) toast(t('workout.useExisting', { name: near }));
           drafts.push({ name: resolved, targetSets: sets, targetReps: reps, notes: null, restSeconds: rest, suggestedWeightKg: null, band: null });
           paint();

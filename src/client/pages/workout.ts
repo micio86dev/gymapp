@@ -5,6 +5,7 @@ import { togglePref, type AlertPrefs } from '../../lib/alert-prefs';
 import { artFor } from '../../lib/exercise-art';
 import { lastCompletedSet, nextPendingExercise, previousSetFor } from '../../lib/workout-assist';
 import { exerciseKey, resolveTypedName } from '../../lib/exercise-names';
+import { isAlreadyIn } from '../../lib/exercise-availability';
 import { openExerciseSheet, type SheetPick } from '../exercise-sheet';
 import { t } from '../i18n';
 import { clampRestSeconds, parseNumber } from '../../lib/numbers';
@@ -424,6 +425,7 @@ export async function mountWorkout(): Promise<void> {
     openExerciseSheet({
       mode: 'add',
       knownNames,
+      usedNames: workout!.exercises.map((e) => e.name),
       onPick: ({ name, sets, reps, rest }: SheetPick) => void addFromSheet(name, sets, reps, rest, knownNames),
     });
   }
@@ -437,6 +439,10 @@ export async function mountWorkout(): Promise<void> {
   ): Promise<void> {
     // A near duplicate of a name already in use is added under that spelling, and the user is told so.
     const { name, near } = resolveTypedName(typed, knownNames);
+    if (isAlreadyIn(name, workout!.exercises.map((e) => e.name))) {
+      toast(t('exercise.alreadyAdded', { name }));
+      return;
+    }
     let newId: string;
     try {
       newId = await addExercise(db, workout!, name, rest);
@@ -459,10 +465,19 @@ export async function mountWorkout(): Promise<void> {
 
   async function openReplace(ex: ExerciseRow): Promise<void> {
     const knownNames = await loadExerciseNames(db);
+    const others = (): string[] => workout!.exercises.filter((e) => e.id !== ex.id).map((e) => e.name);
     openExerciseSheet({
       mode: 'replace',
       knownNames,
-      onPick: ({ name }: SheetPick) => void replaceExercise(ex, resolveTypedName(name, knownNames).name),
+      usedNames: others(),
+      onPick: ({ name }: SheetPick) => {
+        const resolved = resolveTypedName(name, knownNames).name;
+        if (isAlreadyIn(resolved, others())) {
+          toast(t('exercise.alreadyAdded', { name: resolved }));
+          return;
+        }
+        void replaceExercise(ex, resolved);
+      },
     });
   }
 

@@ -1,14 +1,14 @@
-import { h } from './dom';
+import { h, toast } from './dom';
 import { t, type MessageKey } from './i18n';
 import { exerciseThumb } from './exercise-thumb';
-import { CATALOG_EXERCISE_NAMES } from '../lib/exercise-catalog';
-import { exercisesInGroup, MUSCLE_GROUP_ORDER } from '../lib/exercise-groups';
-import { pickerSuggestions } from '../lib/exercise-picker';
+import { exercisesAvailableInGroup, isAlreadyIn } from '../lib/exercise-availability';
+import { MUSCLE_GROUP_ORDER } from '../lib/exercise-groups';
 import type { MuscleGroup } from '../lib/exercise-art';
 import { clampRestSeconds, parseNumber, parseSetCount } from '../lib/numbers';
 
 // One full-screen modal for every exercise choice: the routine editor (add, replace) and the workout (add, replace).
-// Pick a muscle group, then tap an exercise card. Adding also takes sets, reps and rest; replacing takes only the name.
+// Pick a muscle group, then tap an exercise card. Exercises already in this routine or workout are not offered.
+// Adding also takes sets, reps and rest; replacing takes only the name.
 
 export interface SheetPick {
   name: string;
@@ -21,6 +21,8 @@ export interface ExerciseSheetOptions {
   mode: 'add' | 'replace';
   // Names this device already uses (routines and workouts). Loaded by the caller before opening.
   knownNames: readonly string[];
+  // Exercises already in the routine or workout being edited. They are hidden, and a typed duplicate is refused.
+  usedNames: readonly string[];
   onPick: (pick: SheetPick) => void;
 }
 
@@ -35,7 +37,7 @@ const GROUP_LABEL: Record<MuscleGroup, MessageKey> = {
 };
 
 export function openExerciseSheet(options: ExerciseSheetOptions): void {
-  const { mode, knownNames, onPick } = options;
+  const { mode, knownNames, usedNames, onPick } = options;
   const isAdd = mode === 'add';
   let group: MuscleGroup | null = null;
 
@@ -50,7 +52,6 @@ export function openExerciseSheet(options: ExerciseSheetOptions): void {
     h('label', { class: 'field' }, t('routines.rest'), restInput),
   );
   fields.hidden = !isAdd;
-  const search = h('input', { type: 'text', autocomplete: 'off', placeholder: t('exercise.searchOrType'), 'aria-label': t('exercise.searchOrType') }) as HTMLInputElement;
   const body = h('div', { class: 'sheet-body' });
 
   const onKey = (e: KeyboardEvent): void => {
@@ -66,7 +67,6 @@ export function openExerciseSheet(options: ExerciseSheetOptions): void {
       h('button', { class: 'btn secondary', type: 'button', onclick: () => close() }, t('exercise.close')),
     ),
     fields,
-    search,
     body,
   );
 
@@ -76,19 +76,26 @@ export function openExerciseSheet(options: ExerciseSheetOptions): void {
   }
 
   function pick(name: string): void {
+    const trimmed = name.trim();
+    if (trimmed === '') return;
+    if (isAlreadyIn(trimmed, usedNames)) {
+      toast(t('exercise.alreadyAdded', { name: trimmed }));
+      return;
+    }
     const sets = isAdd ? parseSetCount(setsInput.value) : null;
     const reps = isAdd ? repsInput.value.trim().slice(0, 20) || null : null;
     const typedRest = isAdd ? parseNumber(restInput.value) : null;
     close();
-    onPick({ name, sets, reps, rest: typedRest === null ? null : clampRestSeconds(typedRest) });
+    onPick({ name: trimmed, sets, reps, rest: typedRest === null ? null : clampRestSeconds(typedRest) });
   }
 
+  // Compact cards: small avatar and the name beside it, so more fit on screen with little scrolling.
   function cards(names: readonly string[]): HTMLElement {
     return h(
       'div',
       { class: 'exercise-grid' },
       ...names.map((name) =>
-        h('button', { class: 'exercise-card', type: 'button', onclick: () => pick(name) }, exerciseThumb(name, 72), h('span', {}, name)),
+        h('button', { class: 'exercise-card', type: 'button', onclick: () => pick(name) }, exerciseThumb(name, 44), h('span', {}, name)),
       ),
     );
   }
@@ -107,39 +114,37 @@ export function openExerciseSheet(options: ExerciseSheetOptions): void {
   }
 
   function cardView(g: MuscleGroup): HTMLElement[] {
-    const names = exercisesInGroup(g, knownNames);
+    const names = exercisesAvailableInGroup(g, knownNames, usedNames);
     return [
       h('button', { class: 'btn secondary block', type: 'button', onclick: () => { group = null; render(); } }, t('exercise.changeGroup')),
       h('p', { class: 'label' }, t(GROUP_LABEL[g])),
       names.length > 0 ? cards(names) : h('p', { class: 'muted' }, t('exercise.noneInGroup')),
+      typedRow(),
     ];
   }
 
-  // A typed search looks through every group. The typed text itself can always be used, so names outside the catalog work.
-  function searchView(query: string): HTMLElement[] {
-    const matches = pickerSuggestions(query, knownNames, CATALOG_EXERCISE_NAMES, 60);
-    return [
-      matches.length > 0 ? cards(matches) : h('p', { class: 'muted' }, t('exercise.noneInGroup')),
-      h('button', { class: 'btn block', type: 'button', onclick: () => pick(query) }, t('exercise.useTyped', { name: query })),
-    ];
+  // A name that is not in the list (no search): typed once, then used as is. Duplicates are refused the same way.
+  function typedRow(): HTMLElement {
+    const typed = h('input', { type: 'text', placeholder: t('exercise.typeName'), 'aria-label': t('exercise.typeName') }) as HTMLInputElement;
+    typed.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        pick(typed.value);
+      }
+    });
+    return h(
+      'div',
+      { class: 'row wrap sheet-typed' },
+      typed,
+      h('button', { class: 'btn', type: 'button', onclick: () => pick(typed.value) }, t('exercise.addTyped')),
+    );
   }
 
   function render(): void {
-    const query = search.value.trim();
-    if (query !== '') body.replaceChildren(...searchView(query));
-    else if (group === null) body.replaceChildren(...groupView());
+    if (group === null) body.replaceChildren(...groupView());
     else body.replaceChildren(...cardView(group));
   }
 
-  search.addEventListener('input', () => render());
-  // Enter picks the first match, or the typed text when nothing matches.
-  search.addEventListener('keydown', (e: KeyboardEvent) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    const query = search.value.trim();
-    if (query === '') return;
-    pick(pickerSuggestions(query, knownNames, CATALOG_EXERCISE_NAMES, 1)[0] ?? query);
-  });
   document.addEventListener('keydown', onKey);
   document.body.append(overlay);
   render();

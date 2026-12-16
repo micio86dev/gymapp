@@ -282,7 +282,9 @@ input, select, textarea, img, svg { max-width: 100%; min-width: 0; }
 .sheet-search { width: 100%; min-height: 56px; font-size: 1.05rem; }
 .sheet-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .sheet-group { min-height: 64px; font-size: 1.05rem; }
-.exercise-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
-.exercise-card { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 56px; padding: 10px 6px; border-radius: 14px; background: var(--surface); color: var(--text); border: 1px solid var(--surface-2); text-align: center; font-size: 0.95rem; }
+.exercise-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 8px; }
+.exercise-card { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 56px; padding: 6px 8px; border-radius: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--surface-2); text-align: left; font-size: 0.95rem; line-height: 1.2; }
 .exercise-card:active, .exercise-card:focus-visible { background: var(--surface-2); outline: 2px solid var(--accent); }
-.exercise-card .exercise-thumb { width: 72px; height: 72px; }
+.exercise-card .exercise-thumb { width: 44px; height: 44px; border-radius: 6px; }
+.exercise-card span { min-width: 0; overflow-wrap: anywhere; }
+.sheet-typed input { flex: 1 1 180px; min-height: 56px; }
