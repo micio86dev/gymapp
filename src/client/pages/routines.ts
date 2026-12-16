@@ -12,6 +12,7 @@ import {
   duplicateRoutine,
   loadExerciseNames,
   loadRoutines,
+  restoreRoutine,
   saveRoutine,
   type ExerciseDraft,
   type RoutineRow,
@@ -21,6 +22,9 @@ import {
 export async function mountRoutines(): Promise<void> {
   const { db, engine } = await getApp();
   const root = byId('routines');
+  // The last routine deleted on this page, for the undo bar.
+  let deletedId: string | null = null;
+  let deletedName: string | null = null;
   const params = new URLSearchParams(location.search);
   const id = params.get('id');
   const isNew = params.get('new') === '1';
@@ -47,6 +51,7 @@ export async function mountRoutines(): Promise<void> {
         { class: 'btn block', href: '/routines?new=1' },
         t('routines.new'),
       ),
+      ...(deletedId ? [undoBar()] : []),
       ...routines.map((r) =>
         h(
           'section',
@@ -77,15 +82,42 @@ export async function mountRoutines(): Promise<void> {
     await renderList();
   }
 
+  // Deleting asks first. The routine stays restorable from the bar that appears after the delete.
   async function remove(r: RoutineRow): Promise<void> {
+    if (!window.confirm(t('routines.deleteConfirm', { name: r.name }))) return;
     try {
       await deleteRoutine(db, r.id);
     } catch {
       toast(t('error.couldNotSave'));
       return;
     }
+    deletedId = r.id;
+    deletedName = r.name;
     void engine.sync();
     await renderList();
+  }
+
+  async function undoRemove(): Promise<void> {
+    const id = deletedId;
+    if (!id) return;
+    try {
+      await restoreRoutine(db, id);
+    } catch {
+      toast(t('error.couldNotSave'));
+      return;
+    }
+    deletedId = null;
+    void engine.sync();
+    await renderList();
+  }
+
+  function undoBar(): HTMLElement {
+    return h(
+      'section',
+      { class: 'card row between' },
+      h('span', {}, `${t('routines.deleted')} ${deletedName ?? ''}`.trim()),
+      h('button', { class: 'btn secondary', type: 'button', onclick: () => void undoRemove() }, t('routines.undo')),
+    );
   }
 
   function renderEditor(routine: RoutineRow | undefined): void {
