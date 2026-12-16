@@ -7,6 +7,8 @@ import {
   compareToRoutine,
   completionPct,
   overviewSeries,
+  progressSeries,
+  type GroupProgress,
   OVERVIEW_METRICS,
   OVERVIEW_PERIODS,
   type OverviewMetric,
@@ -102,13 +104,29 @@ function bars(values: number[], max: number, onPick?: (index: number) => void): 
   return svg;
 }
 
+// Improvement per muscle group: one line per group, with the latest change against the starting point.
+function progressCards(finished: WorkoutRow[], period: OverviewPeriod): HTMLElement[] {
+  const groups = progressSeries(finished, period, Date.now());
+  if (groups.length === 0) return [h('p', { class: 'muted' }, t('history.progress.empty'))];
+  const card = (g: GroupProgress): HTMLElement => {
+    const latest = g.points[g.points.length - 1].pct;
+    return h(
+      'section',
+      { class: 'card group-chart' },
+      h('div', { class: 'group-head' }, groupThumb(g.group, 44), h('span', {}, t(`group.${g.group}`)), h('div', {}, deltaBadge(latest, signed(latest)))),
+      chart(g.points.map((p) => ({ x: p.start, y: p.pct }))),
+    );
+  };
+  return [h('p', { class: 'muted' }, t('history.progress.hint')), h('h2', { class: 'section' }, t('history.byGroup')), ...groups.map(card)];
+}
+
 // Training trend: the total as one chart, then one full chart per muscle group, each on its own scale so the trend
 // of a lightly trained group is as readable as the others.
 function overviewSection(finished: WorkoutRow[]): HTMLElement {
   const metricSelect = h(
     'select',
     { 'aria-label': t('history.metric') },
-    OVERVIEW_METRICS.map((m) => h('option', { value: m }, t(`history.overview.metric.${m}`))),
+    (['progress', ...OVERVIEW_METRICS] as const).map((m) => h('option', { value: m }, t(`history.overview.metric.${m}`))),
   );
   const periodSelect = h(
     'select',
@@ -121,6 +139,10 @@ function overviewSection(finished: WorkoutRow[]): HTMLElement {
   const paint = (): void => {
     const metric: OverviewMetric = OVERVIEW_METRICS.find((m) => m === metricSelect.value) ?? 'sets';
     const period: OverviewPeriod = OVERVIEW_PERIODS.find((p) => p === periodSelect.value) ?? 'months';
+    if (metricSelect.value === 'progress') {
+      body.replaceChildren(...progressCards(finished, period));
+      return;
+    }
     const series = overviewSeries(finished, period, metric, Date.now());
     if (series.groups.length === 0) {
       body.replaceChildren(h('p', { class: 'muted' }, t('history.overview.empty')));
