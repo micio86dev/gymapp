@@ -16,7 +16,7 @@ Branch `feature/exercise-details`, merged `--no-ff` into `main`; push to `origin
 - [x] T1 (S3): table, migration, synced entity (server + IndexedDB, cursor reset on upgrade), backup restore. inline, 390486c
 - [x] T2 (S1, S2, S3): seeder with descriptions (it/en/es) and verified videos. inline, 71d4059
 - [x] T3 (S1, S2, S5): detail sheet UI in routines and workout, with editing; full chart per muscle group. inline
-- [ ] T4 (S4): local browser test, independent verification, merge, deploy, production check. inline + verifier
+- [ ] T4 (S4): local browser test and independent verification done (529 tests, native review approved); merge, deploy, production check in progress. inline + verifier
 
 ## Log
 - L1 (2026-12-16): "Sia nelle schede che durante un allenamento devo poter vedere una gif e/o un mini video YouTube anche reel che mi mostri ogni esercizio. Come un dettaglio dell' esercizio con anche una descrizione di come farlo bene. Fai contenuti sempre dinamici in database, puoi usare migrazioni e seeders se necessario. Ds mettere tutto poi in prod. Quando completi mergia tutto con Git flow sempre, testa in locale e Deploya in produzione."
@@ -26,3 +26,4 @@ Branch `feature/exercise-details`, merged `--no-ff` into `main`; push to `origin
 - Evidence: 524 tests, typecheck clean, production build driven in Chromium (home list, editor, workout, edit reaching SQLite, offline description, offline video message), history screenshot with synthetic data.
 - L3 (2026-12-16): "Ah ok, sì nei grafici dei gruppi muscolari nello storico voglio capire se sto migliorando. Non so però se meglio farlo sui massimali come reps x peso massimo. Oppure se il dato per volume sia lo stesso. Fai tu"
 - Decision: default history view is improvement per group (best estimated 1RM per exercise vs its first period, reps or seconds without weight, averaged per group); sets and volume stay selectable.
+- Verification: independent verifier, no blockers (migration 0005 additive on a DB copy, IDB v4 keeps outbox). Native review approved; advisory R3-001: overlapping saves in saveExerciseDetail can duplicate a row. Rollback to IDB v3 code is not safe: roll forward.
