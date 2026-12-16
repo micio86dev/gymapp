@@ -198,12 +198,13 @@ export async function mountRoutines(): Promise<void> {
       openExerciseSheet({
         mode: 'replace',
         knownNames,
-        usedNames: drafts.map((d) => d.name),
+        // The row being replaced is not a duplicate of itself: the other rows are the ones to avoid.
+        usedNames: drafts.filter((_, k) => k !== i).map((d) => d.name),
         onPick: ({ name }: SheetPick) => {
           const row = drafts[i];
           if (!row) return;
           const resolved = resolveTypedName(name, knownNames).name;
-          if (isAlreadyIn(resolved, drafts.map((d) => d.name))) {
+          if (isAlreadyIn(resolved, drafts.filter((_, k) => k !== i).map((d) => d.name))) {
             toast(t('exercise.alreadyAdded', { name: resolved }));
             return;
           }

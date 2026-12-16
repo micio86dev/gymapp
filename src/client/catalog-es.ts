@@ -114,7 +114,7 @@ export const es: Record<MessageKey, string> = {
   'exercise.alreadyAdded': '"{name}" ya está aquí',
   'exercise.pickGroup': 'Elige el grupo muscular',
   'exercise.changeGroup': 'Otros grupos',
-  'exercise.noneInGroup': 'No hay ejercicios en este grupo. Escribe un nombre arriba.',
+  'exercise.noneInGroup': 'No quedan ejercicios en este grupo.',
   'group.chest': 'Pecho',
   'group.back': 'Espalda',
   'group.shoulders': 'Hombros',
