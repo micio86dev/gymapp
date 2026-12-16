@@ -68,8 +68,8 @@ function setText(set: HistorySet): string {
   return `${set.weightKg !== null ? formatKg(set.weightKg) + t('common.times') : ''}${amount}`;
 }
 
-// Bar chart as inline SVG. All charts of one view can share `max`, so their heights are comparable.
-function bars(values: number[], max: number, mini: boolean, onPick?: (index: number) => void): SVGElement {
+// Bar chart as inline SVG, scaled to `max`.
+function bars(values: number[], max: number, onPick?: (index: number) => void): SVGElement {
   const slot = 10;
   const height = 100;
   const svg = svgEl('svg', {
@@ -77,7 +77,7 @@ function bars(values: number[], max: number, mini: boolean, onPick?: (index: num
     preserveAspectRatio: 'none',
     role: 'img',
     'aria-label': t('history.chartLabel'),
-    class: mini ? 'bars mini' : 'bars',
+    class: 'bars',
   });
   const rects = values.map((value) => {
     const size = value > 0 ? Math.max(2, (value / max) * height) : 0;
@@ -102,7 +102,8 @@ function bars(values: number[], max: number, mini: boolean, onPick?: (index: num
   return svg;
 }
 
-// Training trend: the total as one chart, then one small chart per muscle group on a shared scale.
+// Training trend: the total as one chart, then one full chart per muscle group, each on its own scale so the trend
+// of a lightly trained group is as readable as the others.
 function overviewSection(finished: WorkoutRow[]): HTMLElement {
   const metricSelect = h(
     'select',
@@ -132,26 +133,32 @@ function overviewSection(finished: WorkoutRow[]): HTMLElement {
         : new Intl.DateTimeFormat(t('date.locale'), { month: 'long', year: 'numeric' }).format(start);
     const when = h('span', {});
     const value = h('strong', {});
-    const total = bars(series.total, Math.max(...series.total), false, (i) => {
+    const total = bars(series.total, Math.max(...series.total), (i) => {
       when.textContent = bucketLabel(series.starts[i]);
       value.textContent = amount(series.total[i]);
     });
-    const groupMax = Math.max(...series.groups.flatMap((g) => g.values));
+    const axisLabel = (start: number): string =>
+      new Intl.DateTimeFormat(t('date.locale'), period === 'weeks' ? { day: 'numeric', month: 'short' } : { month: 'short', year: '2-digit' }).format(start);
+    const groupCard = (g: (typeof series.groups)[number]): HTMLElement => {
+      const groupWhen = h('span', {});
+      const groupValue = h('strong', {});
+      const groupBars = bars(g.values, Math.max(...g.values), (i) => {
+        groupWhen.textContent = bucketLabel(series.starts[i]);
+        groupValue.textContent = amount(g.values[i]);
+      });
+      return h(
+        'section',
+        { class: 'card group-chart' },
+        h('div', { class: 'group-head' }, groupThumb(g.group, 44), h('span', {}, t(`group.${g.group}`)), h('strong', {}, amount(g.values.reduce((a, b) => a + b, 0)))),
+        h('div', { class: 'readout' }, groupWhen, groupValue),
+        groupBars,
+        h('div', { class: 'readout bars-axis' }, h('span', {}, axisLabel(series.starts[0])), h('span', {}, axisLabel(series.starts[series.starts.length - 1]))),
+      );
+    };
     body.replaceChildren(
       h('section', { class: 'card' }, h('div', { class: 'readout' }, when, value), total),
       h('h2', { class: 'section' }, t('history.byGroup')),
-      h(
-        'div',
-        { class: 'group-grid' },
-        series.groups.map((g) =>
-          h(
-            'section',
-            { class: 'card' },
-            h('div', { class: 'group-head' }, groupThumb(g.group, 44), h('span', {}, t(`group.${g.group}`)), h('strong', {}, amount(g.values.reduce((a, b) => a + b, 0)))),
-            bars(g.values, groupMax, true),
-          ),
-        ),
-      ),
+      h('div', { class: 'stack' }, series.groups.map(groupCard)),
     );
   };
 

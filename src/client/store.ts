@@ -4,7 +4,8 @@
 import type { ExerciseKind } from '../lib/exercise-kind';
 import { putLocal, putLocalMany, readAll, readByIndex, readOne, ENTITY_STORE, type EntityName, type SyncRecord } from './idb';
 import { t } from './i18n';
-import { backupSchema, ENTITY_SCHEMAS } from '../lib/schemas';
+import { backupSchema, ENTITY_SCHEMAS, type ExerciseDetailRecord } from '../lib/schemas';
+import { findDetail } from '../lib/exercise-details';
 import { alive, nextSetPosition, planRestoreRecord, stripSync } from '../lib/records';
 import { planImportWrites } from '../lib/import-writes';
 import { startWorkoutRecords } from '../lib/workout-plan';
@@ -519,4 +520,31 @@ export async function restoreJson(db: IDBDatabase, text: string): Promise<Restor
     }
   }
   return result;
+}
+
+// ---------- Exercise details (description, video, GIF) ----------
+
+export async function loadExerciseDetails(db: IDBDatabase): Promise<ExerciseDetailRecord[]> {
+  return alive(await readAll<ExerciseDetailRecord & SyncRecord>(db, 'exerciseDetails'));
+}
+
+export interface ExerciseDetailPatch {
+  // The text for one language; the other languages are left as they are.
+  description?: [locale: 'en' | 'it' | 'es', text: string | null];
+  videoUrl?: string | null;
+  gifUrl?: string | null;
+}
+
+const DESCRIPTION_FIELDS = { en: 'descriptionEn', it: 'descriptionIt', es: 'descriptionEs' } as const;
+
+// Updates the detail shown for this exercise name, or creates one when the name has none yet.
+export async function saveExerciseDetail(db: IDBDatabase, name: string, patch: ExerciseDetailPatch): Promise<void> {
+  const current = findDetail(name, await loadExerciseDetails(db));
+  const { description, ...links } = patch;
+  await putLocal(db, 'exerciseDetail', {
+    ...(current ?? { id: newId(), name, aliases: [], descriptionEn: null, descriptionIt: null, descriptionEs: null, videoUrl: null, gifUrl: null, deletedAt: null }),
+    ...links,
+    ...(description ? { [DESCRIPTION_FIELDS[description[0]]]: description[1] } : {}),
+    updatedAt: 0,
+  } as SyncRecord);
 }

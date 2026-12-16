@@ -27,6 +27,7 @@ import {
 import { formatDate, t } from '../i18n';
 import { toast } from '../dom';
 import { exerciseThumb } from '../exercise-thumb';
+import { openExerciseDetail } from '../exercise-detail-sheet';
 
 const FREE_WORKOUT = '__free__';
 
@@ -36,6 +37,8 @@ export async function mountToday(): Promise<void> {
 
   // Until the first load finishes, show placeholders: never a blank screen or a false "no routines".
   let loaded = false;
+  // Routines whose exercise list is open. The page repaints after every sync, and the list must stay open.
+  const openLists = new Set<string>();
   // Confirm-then-undo for routine delete, and progress for starts. The rules live in lib/home-actions.
   let home: HomeActionState = initialHomeActions;
 
@@ -130,6 +133,7 @@ export async function mountToday(): Promise<void> {
           ? t('today.noExercises')
           : t('home.summary', { exercises: routine.exercises.length, sets }),
       ),
+      routine.exercises.length > 0 ? exerciseList(routine) : null,
       h(
         'button',
         { class: 'btn start block', type: 'button', disabled: blocked || home.startingId !== null, onclick: () => start(routine) },
@@ -142,6 +146,27 @@ export async function mountToday(): Promise<void> {
       ),
       routineActions(routine),
     );
+  }
+
+  // Every exercise of the routine, each one opening its video and how-to description.
+  function exerciseList(routine: RoutineRow): HTMLElement {
+    const list = h(
+      'details',
+      { class: 'disclosure', open: openLists.has(routine.id) },
+      h('summary', {}, t('detail.list')),
+      h(
+        'div',
+        { class: 'exercise-links' },
+        routine.exercises.map((e) =>
+          h('button', { class: 'btn secondary exercise-link', type: 'button', onclick: () => void openExerciseDetail(db, engine, e.name) }, exerciseThumb(e.name, 40), h('span', {}, e.name)),
+        ),
+      ),
+    );
+    list.addEventListener('toggle', () => {
+      if (list.open) openLists.add(routine.id);
+      else openLists.delete(routine.id);
+    });
+    return list;
   }
 
   function routineActions(routine: RoutineRow): HTMLElement {
