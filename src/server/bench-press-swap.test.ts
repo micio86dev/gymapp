@@ -13,7 +13,14 @@ describe('runBenchPressSwap', () => {
     expect(runBenchPressSwap(db)).toBe(true);
     const after = getRoutine(db, before.id).exercises;
     expect(after.map((e) => e.name)).toEqual(['Chest press', 'Cable fly']);
-    expect(after[0]).toMatchObject({ id: before.exercises[0].id, targetSets: 4, targetReps: '10-14', restSeconds: 120, suggestedWeightKg: null, notes: 'Su panca, al macchinario.' });
+    expect(after[0]).toMatchObject({ id: before.exercises[0].id, targetSets: 4, targetReps: '10-14', restSeconds: 120, suggestedWeightKg: 22, notes: 'Su panca, al macchinario.' });
+  });
+
+  it('keeps notes the user wrote on the exercise', () => {
+    const { db } = openDatabase(':memory:');
+    const before = createRoutine(db, { name: 'Day 3', exercises: [{ name: 'Dumbbell bench press', notes: 'Sedile alto' }] });
+    runBenchPressSwap(db);
+    expect(getRoutine(db, before.id).exercises[0]).toMatchObject({ name: 'Chest press', notes: 'Sedile alto' });
   });
 
   it('writes only the replaced row, so pending offline edits to the other exercises still win', () => {

@@ -11,7 +11,7 @@ const FROM = exerciseKey('Dumbbell bench press');
 const TO = 'Chest press';
 
 // Replaces the dumbbell bench press with the bench chest press machine in saved routines. Workout history is not
-// touched. The suggested weight is cleared: a dumbbell load does not carry over to the machine.
+// touched, and neither are the suggested weight or notes the user saved: a note is added only where there is none.
 // Runs once per database, recorded in app_migrations. Returns false when it already ran.
 export function runBenchPressSwap(db: Db, now: number = Date.now()): boolean {
   return db.transaction(() => {
@@ -26,8 +26,7 @@ export function runBenchPressSwap(db: Db, now: number = Date.now()): boolean {
         const result = writeRecord(db, 'routineExercise', {
           ...e,
           name: TO,
-          suggestedWeightKg: null,
-          notes: 'Su panca, al macchinario.',
+          notes: e.notes?.trim() ? e.notes : 'Su panca, al macchinario.',
           kind: null,
           updatedAt: now,
         });
