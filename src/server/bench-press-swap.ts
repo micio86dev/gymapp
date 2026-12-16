@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as t from '../db/schema';
 import { exerciseKey } from '../lib/exercise-names';
-import { listRoutines, updateRoutine } from './repo';
+import { listRoutines } from './repo';
+import { writeRecord } from './sync';
 
 export const BENCH_PRESS_SWAP = 'routines-bench-press-to-chest-press-2026-12';
 
@@ -20,13 +21,18 @@ export function runBenchPressSwap(db: Db, now: number = Date.now()): boolean {
     for (const routine of listRoutines(db)) {
       const keys = routine.exercises.map((e) => exerciseKey(e.name));
       if (!keys.includes(FROM) || keys.includes(exerciseKey(TO))) continue;
-      updateRoutine(db, routine.id, {
-        exercises: routine.exercises.map((e) =>
-          exerciseKey(e.name) === FROM
-            ? { ...e, name: TO, suggestedWeightKg: null, notes: 'Su panca, al macchinario.', kind: null }
-            : e,
-        ),
-      });
+      // Only the replaced row is written: re-saving its siblings would make their pending offline edits lose.
+      for (const e of routine.exercises.filter((x) => exerciseKey(x.name) === FROM)) {
+        const result = writeRecord(db, 'routineExercise', {
+          ...e,
+          name: TO,
+          suggestedWeightKg: null,
+          notes: 'Su panca, al macchinario.',
+          kind: null,
+          updatedAt: now,
+        });
+        if (result.status === 'invalid') throw new Error(result.error ?? 'invalid routine exercise');
+      }
     }
     db.insert(t.appMigrations).values({ name: BENCH_PRESS_SWAP, appliedAt: now }).run();
     return true;

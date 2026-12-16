@@ -16,6 +16,15 @@ describe('runBenchPressSwap', () => {
     expect(after[0]).toMatchObject({ id: before.exercises[0].id, targetSets: 4, targetReps: '10-14', restSeconds: 120, suggestedWeightKg: null, notes: 'Su panca, al macchinario.' });
   });
 
+  it('writes only the replaced row, so pending offline edits to the other exercises still win', () => {
+    const { db } = openDatabase(':memory:');
+    const before = createRoutine(db, { name: 'Day 3', exercises: [{ name: 'Dumbbell bench press' }, { name: 'Cable fly' }] });
+    runBenchPressSwap(db, before.updatedAt + 10_000);
+    const after = getRoutine(db, before.id);
+    expect(after.updatedAt).toBe(before.updatedAt);
+    expect(after.exercises[1]).toEqual(before.exercises[1]);
+  });
+
   it('leaves logged workouts untouched', () => {
     const { db } = openDatabase(':memory:');
     const workout = createWorkout(db, { name: 'Day 3', exercises: [{ name: 'Dumbbell bench press', sets: [{ reps: 10, weightKg: 22 }] }] });

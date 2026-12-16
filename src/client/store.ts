@@ -202,7 +202,8 @@ async function writeRoutineExercises(db: IDBDatabase, routineId: string, drafts:
       restSeconds: d.restSeconds,
       suggestedWeightKg: d.suggestedWeightKg,
       band: d.band,
-      kind: d.kind ?? null,
+      // Left out when unknown (a row pulled by an older client), so saving it does not clear the server's value.
+      ...(d.kind !== undefined ? { kind: d.kind } : {}),
       deletedAt: null,
       updatedAt: 0,
     } as SyncRecord);
