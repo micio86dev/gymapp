@@ -9,6 +9,7 @@ import { runRoutineRelease } from '../server/release';
 import { runCasaRoutines } from '../server/casa';
 import { runCalisthenicsRoutine } from '../server/calisthenics';
 import { runBenchPressSwap } from '../server/bench-press-swap';
+import { runDayMerge } from '../server/day-merge';
 
 export type Db = BetterSQLite3Database<typeof schema>;
 
@@ -48,6 +49,8 @@ export function getDb(): Db {
     runCalisthenicsRoutine(singleton.db);
     // After the routines above exist: the dumbbell bench press becomes the machine chest press, once.
     runBenchPressSwap(singleton.db);
+    // After the swap, so the merged routine takes the machine chest press: Day 2 and Day 3 become one Day 2, once.
+    runDayMerge(singleton.db);
   }
   return singleton.db;
 }
