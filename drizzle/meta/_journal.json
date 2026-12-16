@@ -22,6 +22,13 @@
       "when": 1797328449243,
       "tag": "0002_aberrant_shotgun",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797423998339,
+      "tag": "0003_silly_nekra",
+      "breakpoints": true
     }
   ]
 }

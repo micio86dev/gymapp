@@ -25,6 +25,22 @@ describe('restMsForSet', () => {
   it('ignores a non-positive routine rest and uses the fallback', () => {
     expect(restMsForSet({ routineRestSeconds: 0, band: null })).toBe(120_000);
   });
+
+  it('uses the rest set on this workout exercise before the routine rest', () => {
+    expect(restMsForSet({ exerciseRestSeconds: 90, routineRestSeconds: 180, band: null })).toBe(90_000);
+  });
+
+  it('uses the workout exercise rest for an exercise added during the workout (no routine)', () => {
+    expect(restMsForSet({ exerciseRestSeconds: 75, routineRestSeconds: null, band: 'red' })).toBe(75_000);
+  });
+
+  it('falls through to the routine rest when the workout exercise rest is unset', () => {
+    expect(restMsForSet({ exerciseRestSeconds: null, routineRestSeconds: 180, band: null })).toBe(180_000);
+  });
+
+  it('ignores a non-positive workout exercise rest', () => {
+    expect(restMsForSet({ exerciseRestSeconds: 0, routineRestSeconds: null, band: null })).toBe(120_000);
+  });
 });
 
 describe('routineRestSecondsFor', () => {

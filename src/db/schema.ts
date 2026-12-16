@@ -63,6 +63,8 @@ export const workoutExercises = sqliteTable(
     name: text('name').notNull(),
     position: integer('position').notNull(),
     notes: text('notes'),
+    // Rest between sets in seconds for this exercise in this workout (optional; null = use the routine or default)
+    restSeconds: integer('rest_seconds'),
     updatedAt: integer('updated_at').notNull(),
     deletedAt: integer('deleted_at'),
   },

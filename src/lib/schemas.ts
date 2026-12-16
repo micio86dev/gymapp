@@ -48,6 +48,7 @@ export const workoutExerciseSchema = z.object({
   name: z.string().trim().min(1).max(120),
   position: z.number().int().nonnegative(),
   notes: z.string().max(500).nullable(),
+  restSeconds: z.number().int().positive().max(900).nullish(),
 });
 
 export const workoutSetSchema = z.object({
@@ -142,6 +143,7 @@ export const workoutExerciseInputSchema = z.object({
   id: z.uuid().optional(),
   name: trimmedName,
   notes: optionalText(500),
+  restSeconds: z.number().int().positive().max(900).nullish(),
   sets: z.array(setInputSchema).max(500).optional(),
 });
 

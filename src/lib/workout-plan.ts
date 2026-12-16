@@ -5,6 +5,7 @@ export interface StartRoutineExercise {
   name: string;
   notes: string | null | undefined;
   targetSets: number | null | undefined;
+  restSeconds?: number | null;
 }
 
 export interface StartRoutine {
@@ -58,6 +59,8 @@ export function startWorkoutRecords(input: StartInput): StartRecord[] {
         name: exercise.name,
         position,
         notes: exercise.notes ?? null,
+        // The routine's rest is copied onto the workout exercise, so the workout owns its rest from the start.
+        restSeconds: exercise.restSeconds ?? null,
         deletedAt: null,
         updatedAt: 0,
       },

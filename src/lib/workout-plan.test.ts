@@ -63,3 +63,29 @@ describe('startWorkoutRecords', () => {
     expect(records.filter((r) => r.entity !== 'workout').every((r) => r.record.workoutId === 'w5')).toBe(true);
   });
 });
+
+describe('startWorkoutRecords rest', () => {
+  it('copies the routine exercise rest onto the workout exercise', () => {
+    const records = startWorkoutRecords({
+      routine: { id: 'r', name: 'Day 1', exercises: [{ name: 'Pull-ups', notes: null, targetSets: 1, restSeconds: 180 }] },
+      defaultName: 'Workout',
+      workoutId: 'w',
+      newId,
+      now: NOW,
+    });
+    const exercise = records.find((r) => r.entity === 'workoutExercise');
+    expect(exercise?.record.restSeconds).toBe(180);
+  });
+
+  it('stores no rest when the routine exercise has none', () => {
+    const records = startWorkoutRecords({
+      routine: { id: 'r', name: 'Day 1', exercises: [{ name: 'Push-ups', notes: null, targetSets: 1 }] },
+      defaultName: 'Workout',
+      workoutId: 'w',
+      newId,
+      now: NOW,
+    });
+    const exercise = records.find((r) => r.entity === 'workoutExercise');
+    expect(exercise?.record.restSeconds).toBeNull();
+  });
+});

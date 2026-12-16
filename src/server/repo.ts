@@ -227,6 +227,7 @@ export interface WorkoutExerciseInput {
   id?: string;
   name: string;
   notes?: string | null;
+  restSeconds?: number | null;
   sets?: SetInput[];
 }
 
@@ -269,6 +270,7 @@ export function createWorkout(
       name: ex.name,
       position,
       notes: ex.notes ?? null,
+      restSeconds: ex.restSeconds ?? null,
       deletedAt: null,
     });
     (ex.sets ?? []).forEach((s, setPos) => {
@@ -332,6 +334,7 @@ export function addExercise(db: Db, workoutId: string, input: WorkoutExerciseInp
     name: input.name,
     position: workout.exercises.length,
     notes: input.notes ?? null,
+    restSeconds: input.restSeconds ?? null,
     deletedAt: null,
   });
   return getWorkout(db, workoutId);

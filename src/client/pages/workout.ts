@@ -9,7 +9,8 @@ import { t } from '../i18n';
 import { clampRestSeconds, parseNumber } from '../../lib/numbers';
 import { readOne, ValidationError, type SyncRecord } from '../idb';
 import { alertRestFinished, loadAlertPrefs, requestNotifications, saveAlertPrefs, unlockAudio } from '../alerts';
-import { restMsForSet, routineRestSecondsFor } from '../../lib/rest';
+import { FALLBACK_REST_MS, restMsForSet, routineRestSecondsFor } from '../../lib/rest';
+import { planRoutineChanges, type RoutineChanges } from '../../lib/routine-changes';
 import { previousSummary, setsRepsLabel } from '../../lib/workout-assist';
 import { deleteStep } from '../../lib/home-actions';
 import {
@@ -20,9 +21,12 @@ import {
   loadRoutines,
   loadWorkout,
   loadWorkouts,
+  saveRoutine,
+  setExerciseRest,
   toggleSetDone,
   updateSet,
   updateWorkout,
+  type ExerciseDraft,
   type ExerciseRow,
   type SetRow,
 } from '../store';
@@ -174,6 +178,16 @@ export async function mountWorkout(): Promise<void> {
   const nextCard = h('section', { class: 'card next-card', 'aria-live': 'polite' });
   const undoBtn = h('button', { class: 'btn secondary block', type: 'button', onclick: undoLastSet }, t('workout.undo'));
   const newExerciseInput = h('input', { type: 'text', placeholder: t('workout.addExercise'), 'aria-label': t('workout.addExercise') }) as HTMLInputElement;
+  const newExerciseRest = h('input', {
+    type: 'number',
+    inputmode: 'numeric',
+    min: 5,
+    placeholder: t('workout.restDefaultPlaceholder'),
+    'aria-label': t('workout.newExerciseRestAria'),
+  }) as HTMLInputElement;
+  // Shown at finish when this workout changed the routine. Hidden until then; nothing is written before a confirmation.
+  const routineConfirm = h('section', { class: 'card routine-confirm' });
+  routineConfirm.hidden = true;
 
   root.replaceChildren(
     h(
@@ -211,8 +225,15 @@ export async function mountWorkout(): Promise<void> {
     h(
       'section',
       { class: 'card' },
-      h('div', { class: 'row' }, newExerciseInput, h('button', { class: 'btn', type: 'button', onclick: addEx }, t('workout.add'))),
+      h(
+        'div',
+        { class: 'row wrap' },
+        newExerciseInput,
+        newExerciseRest,
+        h('button', { class: 'btn', type: 'button', onclick: addEx }, t('workout.add')),
+      ),
     ),
+    routineConfirm,
     h('section', { class: 'card' }, h('label', {}, t('workout.notes'), notes)),
     h('section', { class: 'card' }, h('button', { class: 'btn danger block', type: 'button', onclick: (e: Event) => armDelete(e.currentTarget as HTMLButtonElement) }, t('workout.delete'))),
   );
@@ -291,6 +312,7 @@ export async function mountWorkout(): Promise<void> {
         h('h3', {}, ex.name),
       ),
       exerciseMeta(ex),
+      h('label', { class: 'inline exercise-rest' }, t('workout.exerciseRest') + ' ', exerciseRestInput(ex)),
       h(
         'div',
         { class: 'set-head' },
@@ -401,11 +423,42 @@ export async function mountWorkout(): Promise<void> {
     return h('div', { class: 'set-row' }, h('span', { class: 'idx' }, index + 1), weight, reps, band, done, remove);
   }
 
-  // The rest for a set comes from its routine exercise (same name in the routine), else band or default.
-  // The band is read from storage: it may have been typed after this row was drawn, so the row's copy can be stale.
+  // Rest per exercise, typed on the card. Empty means no rest of its own: the routine rest or the default applies.
+  function exerciseRestInput(ex: ExerciseRow): HTMLInputElement {
+    const routineRest = routineRestSecondsFor(routineForWorkout, ex.name);
+    return h('input', {
+      type: 'number',
+      inputmode: 'numeric',
+      min: 5,
+      value: ex.restSeconds ?? '',
+      placeholder: String(routineRest ?? FALLBACK_REST_MS / 1000),
+      'aria-label': t('workout.exerciseRestAria', { exercise: ex.name }),
+      onchange: async (e: Event) => {
+        const typed = parseNumber((e.target as HTMLInputElement).value);
+        const seconds = typed === null ? null : clampRestSeconds(typed);
+        try {
+          await setExerciseRest(db, ex, seconds);
+        } catch {
+          // Not saved: the row keeps its old rest in memory too, so the next set uses what is stored.
+          toast(t('error.couldNotSave'));
+          return;
+        }
+        ex.restSeconds = seconds;
+        void engine.sync();
+      },
+    }) as HTMLInputElement;
+  }
+
+  // The rest for a set: this exercise's rest in the workout, then the routine rest, then band or default.
+  // Both are read from storage: they may have been typed after this row was drawn, so the row's copy can be stale.
   async function restMsFor(ex: ExerciseRow, s: SetRow): Promise<number> {
     const stored = await readOne<SyncRecord & SetRow>(db, 'workoutSets', s.id);
-    return restMsForSet({ routineRestSeconds: routineRestSecondsFor(routineForWorkout, ex.name), band: (stored ?? s).assistance });
+    const storedEx = await readOne<SyncRecord & ExerciseRow>(db, 'workoutExercises', ex.id);
+    return restMsForSet({
+      exerciseRestSeconds: (storedEx ?? ex).restSeconds,
+      routineRestSeconds: routineRestSecondsFor(routineForWorkout, ex.name),
+      band: (stored ?? s).assistance,
+    });
   }
 
   async function completeSet(ex: ExerciseRow, s: SetRow): Promise<void> {
@@ -436,8 +489,11 @@ export async function mountWorkout(): Promise<void> {
     const near = nearDuplicateOf(typed, known);
     const name = near ?? typed;
     // The typed name stays in the box until the save succeeds, so a failed save does not lose it.
-    await mutate(() => addExercise(db, workout!, name));
+    const typedRest = parseNumber(newExerciseRest.value);
+    const restSeconds = typedRest === null ? null : clampRestSeconds(typedRest);
+    await mutate(() => addExercise(db, workout!, name, restSeconds));
     newExerciseInput.value = '';
+    newExerciseRest.value = '';
     if (near) toast(t('workout.useExisting', { name: near }));
     await reload();
   }
@@ -452,8 +508,85 @@ export async function mountWorkout(): Promise<void> {
     tick();
   }
 
+  // Finish asks once about routine changes made in this workout (added exercises, new rests). Nothing is written before a yes.
   async function finish(): Promise<void> {
     if (!isActive) return;
+    const latest = await loadWorkout(db, id!);
+    const changes = routineForWorkout && latest ? planRoutineChanges(routineForWorkout, latest.exercises) : null;
+    if (changes && (changes.added.length > 0 || changes.restChanged.length > 0)) {
+      showRoutineConfirm(changes);
+      return;
+    }
+    await finishWorkout(null);
+  }
+
+  function showRoutineConfirm(changes: RoutineChanges): void {
+    const lines = [
+      ...changes.added.map((a) =>
+        h('li', {}, t('workout.routineAddLine', { name: a.name, rest: a.restSeconds ?? t('workout.noValue') })),
+      ),
+      ...changes.restChanged.map((c) =>
+        h('li', {}, t('workout.routineRestLine', { name: c.name, from: c.from ?? t('workout.noValue'), to: c.to })),
+      ),
+    ];
+    routineConfirm.replaceChildren(
+      h('p', { class: 'label' }, t('workout.routineUpdateTitle')),
+      h('ul', {}, ...lines),
+      h(
+        'div',
+        { class: 'row wrap' },
+        h('button', { class: 'btn', type: 'button', onclick: () => void finishWorkout(changes) }, t('workout.routineUpdateYes')),
+        h('button', { class: 'btn secondary', type: 'button', onclick: () => void finishWorkout(null) }, t('workout.routineUpdateNo')),
+        h(
+          'button',
+          {
+            class: 'btn secondary',
+            type: 'button',
+            onclick: () => {
+              routineConfirm.hidden = true;
+            },
+          },
+          t('workout.routineUpdateCancel'),
+        ),
+      ),
+    );
+    routineConfirm.hidden = false;
+  }
+
+  // Writes the routine changes (only when confirmed), then closes the workout.
+  async function finishWorkout(changes: RoutineChanges | null): Promise<void> {
+    if (!isActive) return;
+    if (changes && routineForWorkout) {
+      const r = routineForWorkout;
+      const exercises: ExerciseDraft[] = r.exercises.map((e) => ({
+        id: e.id,
+        name: e.name,
+        targetSets: e.targetSets,
+        targetReps: e.targetReps,
+        notes: e.notes,
+        restSeconds: changes.restChanged.find((c) => c.routineExerciseId === e.id)?.to ?? e.restSeconds,
+        suggestedWeightKg: e.suggestedWeightKg,
+        band: e.band,
+      }));
+      for (const a of changes.added) {
+        exercises.push({
+          name: a.name,
+          targetSets: null,
+          targetReps: null,
+          notes: null,
+          restSeconds: a.restSeconds,
+          suggestedWeightKg: null,
+          band: null,
+        });
+      }
+      try {
+        await saveRoutine(db, { id: r.id, name: r.name, notes: r.notes, exercises });
+      } catch {
+        // The routine was not changed: the workout stays active so the user can retry or finish without updating.
+        toast(t('error.couldNotSave'));
+        return;
+      }
+    }
     const now = Date.now();
     // The clock is stored only after the workout itself is saved: a failed save leaves both still active.
     const finishedClock = workoutClockFinish(clock, now);

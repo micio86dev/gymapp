@@ -30,6 +30,8 @@ export interface ExerciseRow {
   name: string;
   position: number;
   notes: string | null;
+  // Rest between sets for this exercise in this workout, in seconds (null = routine or default)
+  restSeconds: number | null;
   sets: SetRow[];
 }
 
@@ -254,7 +256,12 @@ export async function startWorkout(db: IDBDatabase, routine: RoutineRow | null):
 }
 
 // The position is read inside the write queue, so two quick taps get two positions, not the same one.
-export function addExercise(db: IDBDatabase, workout: WorkoutRow, name: string): Promise<void> {
+export function addExercise(
+  db: IDBDatabase,
+  workout: WorkoutRow,
+  name: string,
+  restSeconds: number | null = null,
+): Promise<void> {
   return inWriteOrder(async () => {
     const current = await loadWorkout(db, workout.id);
     await putLocal(db, 'workoutExercise', {
@@ -263,9 +270,19 @@ export function addExercise(db: IDBDatabase, workout: WorkoutRow, name: string):
       name: name.trim(),
       position: current?.exercises.length ?? 0,
       notes: null,
+      restSeconds,
       deletedAt: null,
       updatedAt: 0,
     });
+  });
+}
+
+// Rest for one exercise of this workout. Stored on the workout exercise only: the routine is not touched here.
+export function setExerciseRest(db: IDBDatabase, exercise: ExerciseRow, restSeconds: number | null): Promise<void> {
+  return inWriteOrder(async () => {
+    const stored = await readOne<SyncRecord & ExerciseRow>(db, 'workoutExercises', exercise.id);
+    if (!stored || stored.deletedAt !== null) return;
+    await putLocal(db, 'workoutExercise', { ...stored, restSeconds, updatedAt: 0 } as SyncRecord);
   });
 }
 
