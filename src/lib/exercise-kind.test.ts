@@ -77,6 +77,16 @@ describe('kind persistence', () => {
     expect(records.find((r) => r.entity === 'workoutExercise')?.record.kind).toBe('time');
   });
 
+  it('is fixed at start when only the routine target says the exercise is timed', () => {
+    const start = (name: string, targetReps: string) =>
+      startWorkoutRecords({
+        routine: { id: 'r', name: 'R', exercises: [{ name, notes: null, targetSets: 1, targetReps }] },
+        defaultName: 'W', workoutId: 'w', newId: () => 'x', now: 1,
+      }).find((r) => r.entity === 'workoutExercise')?.record.kind;
+    expect(start('Hollow rocks', '30s')).toBe('time');
+    expect(start('Hollow rocks', '8-12')).toBeNull();
+  });
+
   it('round-trips through the database for routines and workouts', () => {
     const { db } = openDatabase(':memory:');
     const routine = createRoutine(db, { name: 'R', exercises: [{ name: 'Hollow', kind: 'time' }, { name: 'Pull-ups' }] });

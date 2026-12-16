@@ -1,10 +1,11 @@
 // Records for a workout started from a routine (or an empty one). Pure: ids, the clock and the default name are
 // injected, so the same input always gives the same records. The DB layer writes them in one transaction.
 
-import type { ExerciseKind } from './exercise-kind';
+import { resolveKind, type ExerciseKind } from './exercise-kind';
 
 export interface StartRoutineExercise {
   kind?: ExerciseKind | null;
+  targetReps?: string | null;
   name: string;
   notes: string | null | undefined;
   targetSets: number | null | undefined;
@@ -64,7 +65,8 @@ export function startWorkoutRecords(input: StartInput): StartRecord[] {
         notes: exercise.notes ?? null,
         // The routine's rest is copied onto the workout exercise, so the workout owns its rest from the start.
         restSeconds: exercise.restSeconds ?? null,
-        kind: exercise.kind ?? null,
+        // A type that only the target reveals ("30s") is fixed here: the history has no routine target to read.
+        kind: exercise.kind ?? (resolveKind(null, exercise.name, exercise.targetReps) === 'time' ? 'time' : null),
         deletedAt: null,
         updatedAt: 0,
       },
