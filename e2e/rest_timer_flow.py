@@ -36,7 +36,7 @@ def complete_next_set(page, name, band=None):
     page.wait_for_timeout(350)
 
 def rest(page):
-    return seconds(page.locator('.rest-time').first.inner_text())
+    return seconds(page.locator('.rest-bar-time').first.inner_text())
 
 def start_routine(page, routine):
     page.goto('/')
@@ -69,7 +69,7 @@ with sync_playwright() as p:
     check('completing chest press while running restarts at 120 s', 117 <= r3 <= 120, f'{r3} s')
 
     page.reload()
-    expect(page.locator('.rest-time').first).to_be_visible(timeout=15000)
+    expect(page.locator('.rest-bar-time').first).to_be_visible(timeout=15000)
     r4 = rest(page)
     check('after refresh the rest countdown keeps its value (not reset to 180/150/120)', 115 <= r4 <= 120, f'{r4} s')
     band_after_refresh = card(page, 'Band-assisted pull-ups').locator('.set-row').nth(0).locator('input').nth(2).input_value()

@@ -1,14 +1,15 @@
 import { getApp } from '../app';
-import { h, byId, toast, svgEl } from '../dom';
+import { h, byId, toast } from '../dom';
 import { keepScreenOnDuringWorkout } from '../wake-lock';
-import { ringOffset, togglePref, type AlertPrefs } from '../../lib/alert-prefs';
+import { togglePref, type AlertPrefs } from '../../lib/alert-prefs';
 import { artFor } from '../../lib/exercise-art';
 import { lastCompletedSet, nextPendingExercise, previousSetFor } from '../../lib/workout-assist';
 import { nearDuplicateOf } from '../../lib/exercise-names';
 import { t } from '../i18n';
 import { clampRestSeconds, parseNumber } from '../../lib/numbers';
 import { readOne, ValidationError, type SyncRecord } from '../idb';
-import { alertRestFinished, loadAlertPrefs, requestNotifications, saveAlertPrefs, unlockAudio } from '../alerts';
+import { loadAlertPrefs, requestNotifications, saveAlertPrefs, unlockAudio } from '../alerts';
+import { notifyRestChanged } from '../rest-bar';
 import { FALLBACK_REST_MS, restMsForSet, routineRestSecondsFor } from '../../lib/rest';
 import { planRoutineChanges, type RoutineChanges } from '../../lib/routine-changes';
 import { previousSummary, setsRepsLabel } from '../../lib/workout-assist';
@@ -25,6 +26,7 @@ import {
   setExerciseRest,
   toggleSetDone,
   updateSet,
+  workoutExerciseNames,
   updateWorkout,
   type ExerciseDraft,
   type ExerciseRow,
@@ -33,28 +35,18 @@ import {
 import {
   clearRest,
   loadClock,
-  loadRestAndCheck,
   saveClock,
   saveRest,
   setActiveWorkoutId,
 } from '../timers-store';
 import {
-  REST_EXTRA_MS,
   formatDuration,
-  restAddTime,
-  restPause,
-  restRemainingMs,
-  restReset,
-  restResume,
   restRestartWith,
-  restStart,
-  restTick,
   workoutClockFinish,
   workoutClockPause,
   workoutClockResume,
   workoutClockRestore,
   workoutElapsedMs,
-  type RestTimer,
   type WorkoutClock,
 } from '../../lib/timers';
 
@@ -78,37 +70,12 @@ export async function mountWorkout(): Promise<void> {
   // Workout clock: stored per workout; rebuilt from the workout record if the meta entry is missing.
   let clock: WorkoutClock = (await loadClock(db, id)) ?? workoutClockRestore(workout);
 
-  // Rest timer is device-wide. Restored from storage and checked for an alert that came due while away.
-  const restLoaded = await loadRestAndCheck(db);
-  let rest: RestTimer = restLoaded.state;
-  if (restLoaded.fire) void alertRestFinished();
-  await saveRest(db, rest);
+  // The rest timer is not drawn here: it lives in the top bar (client/rest-bar.ts) on every page.
 
   // ---- Static skeleton ----
   const clockEl = h('strong', { class: 'big-time', 'aria-live': 'off' }, formatDuration(0));
   const clockBtn = h('button', { class: 'btn secondary', type: 'button', onclick: toggleClock });
   const finishBtn = h('button', { class: 'btn danger', type: 'button', onclick: finish }, t('workout.finish'));
-  const restEl = h('strong', { class: 'big-time rest-time' }, formatDuration(rest.durationMs));
-  // Progress ring around the rest countdown: the arc shrinks as the rest runs out.
-  const RING_R = 52;
-  const RING_C = 2 * Math.PI * RING_R;
-  const ringArc = svgEl('circle', {
-    cx: 60,
-    cy: 60,
-    r: RING_R,
-    fill: 'none',
-    stroke: 'var(--accent)',
-    'stroke-width': 8,
-    'stroke-linecap': 'round',
-    'stroke-dasharray': RING_C,
-    'stroke-dashoffset': 0,
-  });
-  const ring = svgEl(
-    'svg',
-    { viewBox: '0 0 120 120', class: 'rest-ring', 'aria-hidden': 'true' },
-    svgEl('circle', { cx: 60, cy: 60, r: RING_R, fill: 'none', stroke: 'var(--surface-2)', 'stroke-width': 8 }),
-    ringArc,
-  );
   // Alert preferences: sound and vibration are chosen separately and remembered on this device.
   let alertPrefs: AlertPrefs = loadAlertPrefs();
   const prefToggle = (key: keyof AlertPrefs, label: 'workout.sound' | 'workout.vibration'): HTMLButtonElement => {
@@ -128,9 +95,6 @@ export async function mountWorkout(): Promise<void> {
     btn.setAttribute('aria-pressed', String(alertPrefs[key]));
     return btn;
   };
-  const restPrimary = h('button', { class: 'btn', type: 'button', onclick: restToggle });
-  const restReset_ = h('button', { class: 'btn secondary', type: 'button', onclick: restResetClick }, t('workout.reset'));
-  const restPlus = h('button', { class: 'btn secondary', type: 'button', onclick: restPlusClick }, t('workout.plus30'));
   const bodyweight = h('input', {
     type: 'text',
     inputmode: 'decimal',
@@ -195,28 +159,7 @@ export async function mountWorkout(): Promise<void> {
       { class: 'card timers' },
       h('div', { class: 'row between' }, h('span', { class: 'label' }, t('workout.time')), clockEl),
       h('div', { class: 'row' }, clockBtn, finishBtn),
-      h('hr'),
-      h('div', { class: 'row between' }, h('span', { class: 'label' }, t('workout.rest')), h('div', { class: 'rest-dial' }, ring, restEl)),
-      h('div', { class: 'row wrap' }, restPrimary, restPlus, restReset_),
       h('div', { class: 'row wrap' }, prefToggle('sound', 'workout.sound'), prefToggle('vibrate', 'workout.vibration')),
-      h(
-        'label',
-        { class: 'inline' },
-        t('workout.restSeconds') + ' ',
-        h('input', {
-          type: 'number',
-          inputmode: 'numeric',
-          min: 5,
-          value: Math.round(rest.durationMs / 1000),
-          'aria-label': t('workout.restSecondsAria'),
-          onchange: async (e: Event) => {
-            const seconds = clampRestSeconds(Number((e.target as HTMLInputElement).value));
-            rest = restReset({ ...rest, durationMs: seconds * 1000 });
-            await saveRest(db, rest);
-            tick();
-          },
-        }),
-      ),
     ),
     h('section', { class: 'card' }, h('label', {}, t('workout.bodyWeight'), bodyweight)),
     nextCard,
@@ -473,9 +416,8 @@ export async function mountWorkout(): Promise<void> {
       unlockAudio();
       void requestNotifications();
       // A new countdown even if one is running: the completed set's own rest replaces the old countdown.
-      rest = restRestartWith(await restMsFor(ex, s), Date.now());
-      await saveRest(db, rest);
-      tick();
+      await saveRest(db, restRestartWith(await restMsFor(ex, s), Date.now()));
+      notifyRestChanged();
     }
     await reload();
   }
@@ -485,7 +427,7 @@ export async function mountWorkout(): Promise<void> {
     if (!typed) return;
     // A near duplicate of an exercise already in the history uses that spelling, and the user is told so:
     // no second spelling of the same exercise is created silently.
-    const known = (await loadWorkouts(db)).flatMap((w) => w.exercises.map((e) => e.name));
+    const known = await workoutExerciseNames(db);
     const near = nearDuplicateOf(typed, known);
     const name = near ?? typed;
     // The typed name stays in the box until the save succeeds, so a failed save does not lose it.
@@ -639,62 +581,13 @@ export async function mountWorkout(): Promise<void> {
     window.location.href = '/';
   }
 
-  // ---- Rest controls ----
-  async function restToggle(): Promise<void> {
-    const now = Date.now();
-    if (rest.status === 'running') rest = restPause(rest, now);
-    else if (rest.status === 'paused') rest = restResume(rest, now);
-    else rest = restStart(rest, now);
-    await saveRest(db, rest);
-    tick();
-  }
-
-  async function restResetClick(): Promise<void> {
-    rest = restReset(rest);
-    await saveRest(db, rest);
-    tick();
-  }
-
-  async function restPlusClick(): Promise<void> {
-    rest = restAddTime(rest, Date.now(), REST_EXTRA_MS);
-    await saveRest(db, rest);
-    tick();
-  }
-
-  // ---- Rendering of timers from timestamps (never from counters) ----
+  // ---- Rendering of the workout clock from timestamps (never from counters) ----
   function tick(): void {
     const now = Date.now();
     clockEl.textContent = formatDuration(workoutElapsedMs(clock, now));
     clockBtn.textContent = clock.status === 'running' ? t('workout.pause') : t('workout.resume');
     clockBtn.disabled = !isActive;
     finishBtn.disabled = !isActive;
-
-    const check = restTick(rest, now);
-    if (check.fire) {
-      rest = check.state;
-      void saveRest(db, rest);
-      void alertRestFinished();
-    }
-    const remaining = restRemainingMs(rest, now);
-    restEl.textContent = formatDuration(remaining);
-    ringArc.setAttribute('stroke-dashoffset', String(ringOffset(remaining, rest.durationMs + rest.extraMs, RING_C)));
-    restPrimary.textContent =
-      rest.status === 'running' ? t('workout.pause') : rest.status === 'paused' ? t('workout.resume') : t('workout.startRest');
-    restPlus.disabled = false;
-  }
-
-  // Refresh immediately when the user returns (screen unlock, app switch back, page reload).
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void refreshFromStorage();
-  });
-  window.addEventListener('pageshow', () => void refreshFromStorage());
-
-  async function refreshFromStorage(): Promise<void> {
-    const stored = await loadRestAndCheck(db);
-    rest = stored.state;
-    if (stored.fire) void alertRestFinished();
-    await saveRest(db, rest);
-    tick();
   }
 
   if (isActive) keepScreenOnDuringWorkout();

@@ -5,6 +5,7 @@ import { openAppDb, getMeta } from './idb';
 import { SyncEngine, startAutoSync, type SyncStatus } from './sync';
 import { t, translateDom } from './i18n';
 import { syncDisplayFor, type SyncPrimaryLabel } from '../lib/sync-state';
+import { mountRestBar } from './rest-bar';
 
 export interface AppContext {
   db: IDBDatabase;
@@ -53,6 +54,9 @@ export interface BootOptions {
 export async function bootShell(options: BootOptions = {}): Promise<AppContext> {
   const app = await getApp();
   translateDom();
+  const restBar = document.getElementById('rest-bar');
+  // The rest timer belongs to signed-in pages; the login page has no sync and no timer.
+  if (restBar && options.sync !== false) void mountRestBar(app.db, restBar);
   const indicator = document.getElementById('sync-status');
   if (indicator) {
     indicator.addEventListener('click', () => {

@@ -268,3 +268,9 @@ input, select, textarea, img, svg { max-width: 100%; min-width: 0; }
   aspect-ratio: 1;
   flex-shrink: 0;
 }
+
+/* Rest timer in the top bar: a second row under the title, always visible. Touch targets at least 56px. */
+.topbar { flex-wrap: wrap; }
+.rest-bar { display: flex; align-items: center; gap: 8px; flex-basis: 100%; flex-wrap: wrap; }
+.rest-bar-time { font-size: 28px; font-variant-numeric: tabular-nums; color: var(--accent); min-width: 4.5ch; }
+.rest-bar-btn { min-height: 56px; min-width: 56px; }
