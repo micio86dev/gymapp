@@ -2,6 +2,7 @@
 // A completed set with reps counts even without a kg weight: band-assisted exercises are
 // recorded by band (assistance), and their history must still show the progression.
 
+import { resolveKind, setSeconds, type ExerciseKind } from './exercise-kind';
 import { exerciseKey } from './exercise-names';
 
 export interface HistorySet {
@@ -10,6 +11,8 @@ export interface HistorySet {
   workoutStartedAt: number;
   weightKg: number | null;
   reps: number | null;
+  // Set only for timed exercises on the history screen, which then have no reps.
+  durationSec?: number | null;
   assistance: string | null;
   completed: boolean;
 }
@@ -147,7 +150,8 @@ export interface WorkoutLike {
   startedAt: number;
   exercises: Array<{
     name: string;
-    sets: Array<{ weightKg: number | null; reps: number | null; assistance: string | null; completed: boolean }>;
+    kind?: ExerciseKind | null;
+    sets: Array<{ weightKg: number | null; reps: number | null; durationSec?: number | null; assistance: string | null; completed: boolean }>;
   }>;
 }
 
@@ -162,7 +166,9 @@ export function historySetsFromWorkouts(workouts: WorkoutLike[]): HistorySet[] {
           workoutId: w.id,
           workoutStartedAt: w.startedAt,
           weightKg: s.weightKg,
-          reps: s.reps,
+          ...(resolveKind(e.kind, e.name) === 'time'
+            ? { reps: null, durationSec: setSeconds(s) }
+            : { reps: s.reps }),
           assistance: s.assistance,
           completed: s.completed,
         })),
@@ -175,10 +181,10 @@ export function historySetsFromWorkouts(workouts: WorkoutLike[]): HistorySet[] {
 // range, and shows the sets behind every value, so a best set, a trend and a percentage can be checked by hand.
 // Assisted sets (band, assistance) never feed the weight metrics. Values are rounded to one decimal place.
 
-export type ProgressionMetric = 'maxWeight' | 'estimated1RM' | 'sessionVolume' | 'maxReps';
+export type ProgressionMetric = 'maxWeight' | 'estimated1RM' | 'sessionVolume' | 'maxReps' | 'maxDuration';
 
 // The metrics offered on the history screen, in display order.
-export const PROGRESSION_METRICS: readonly ProgressionMetric[] = ['estimated1RM', 'maxWeight', 'sessionVolume', 'maxReps'];
+export const PROGRESSION_METRICS: readonly ProgressionMetric[] = ['estimated1RM', 'maxWeight', 'sessionVolume', 'maxReps', 'maxDuration'];
 
 // The metric named by a select value, or null when the value is not one of the known metrics.
 export function parseMetric(value: string): ProgressionMetric | null {
@@ -188,7 +194,7 @@ export function parseMetric(value: string): ProgressionMetric | null {
 export interface MetricPoint {
   workoutId: string;
   date: number;
-  // kg for the weight metrics and volume, reps for maxReps.
+  // kg for the weight metrics and volume, reps for maxReps, seconds for maxDuration.
   value: number;
   // The listed sets the value is computed from (one set for the best-set metrics, all counted sets for volume).
   basis: HistorySet[];
@@ -208,13 +214,23 @@ function weightedUnassisted(sets: HistorySet[], exerciseName: string): HistorySe
   return countableSets(sets, exerciseName).filter((s) => s.weightKg !== null && (s.assistance ?? '').trim() === '');
 }
 
+function timedSets(sets: HistorySet[], exerciseName: string): HistorySet[] {
+  const wanted = exerciseKey(exerciseName);
+  return sets.filter((s) => exerciseKey(s.exerciseName) === wanted && s.completed && (s.durationSec ?? 0) > 0);
+}
+
 function bestSetBy(list: HistorySet[], score: (s: HistorySet) => number): HistorySet {
   return list.reduce((a, b) => (score(b) > score(a) ? b : a));
 }
 
 // One point per finished session, oldest first. Sessions with nothing to count are left out.
 export function metricPoints(sets: HistorySet[], exerciseName: string, metric: ProgressionMetric): MetricPoint[] {
-  const source = metric === 'maxReps' ? countableSets(sets, exerciseName) : weightedUnassisted(sets, exerciseName);
+  const source =
+    metric === 'maxReps'
+      ? countableSets(sets, exerciseName)
+      : metric === 'maxDuration'
+        ? timedSets(sets, exerciseName)
+        : weightedUnassisted(sets, exerciseName);
   const byWorkout = new Map<string, HistorySet[]>();
   for (const s of source) {
     const list = byWorkout.get(s.workoutId) ?? [];
@@ -234,6 +250,9 @@ export function metricPoints(sets: HistorySet[], exerciseName: string, metric: P
     } else if (metric === 'sessionVolume') {
       const volume = list.reduce((sum, s) => sum + s.weightKg! * s.reps!, 0);
       points.push({ workoutId, date, value: round1(volume), basis: list });
+    } else if (metric === 'maxDuration') {
+      const top = bestSetBy(list, (s) => s.durationSec!);
+      points.push({ workoutId, date, value: top.durationSec!, basis: [top] });
     } else {
       const top = bestSetBy(list, (s) => s.reps!);
       points.push({ workoutId, date, value: top.reps!, basis: [top] });

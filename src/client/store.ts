@@ -1,6 +1,7 @@
 // Domain actions on the device. Every mutation goes through putLocal, so it is persisted,
 // queued for sync and visible offline. Reads join the flat IndexedDB stores into views.
 
+import type { ExerciseKind } from '../lib/exercise-kind';
 import { putLocal, putLocalMany, readAll, readByIndex, readOne, ENTITY_STORE, type EntityName, type SyncRecord } from './idb';
 import { t } from './i18n';
 import { backupSchema, ENTITY_SCHEMAS } from '../lib/schemas';
@@ -32,6 +33,8 @@ export interface ExerciseRow {
   notes: string | null;
   // Rest between sets for this exercise in this workout, in seconds (null = routine or default)
   restSeconds: number | null;
+  // How the exercise is measured (null or missing = resolved from the routine target and the name)
+  kind?: ExerciseKind | null;
   sets: SetRow[];
 }
 
@@ -60,6 +63,7 @@ export interface RoutineExerciseRow {
   restSeconds: number | null;
   suggestedWeightKg: number | null;
   band: string | null;
+  kind?: ExerciseKind | null;
 }
 
 export interface RoutineRow {
@@ -171,6 +175,7 @@ export interface ExerciseDraft {
   restSeconds: number | null;
   suggestedWeightKg: number | null;
   band: string | null;
+  kind?: ExerciseKind | null;
 }
 
 // Writes a routine's exercise list: changed/new rows are queued; removed rows are soft-deleted.
@@ -197,6 +202,7 @@ async function writeRoutineExercises(db: IDBDatabase, routineId: string, drafts:
       restSeconds: d.restSeconds,
       suggestedWeightKg: d.suggestedWeightKg,
       band: d.band,
+      kind: d.kind ?? null,
       deletedAt: null,
       updatedAt: 0,
     } as SyncRecord);
@@ -225,6 +231,7 @@ export async function duplicateRoutine(db: IDBDatabase, routine: RoutineRow): Pr
       restSeconds: e.restSeconds,
       suggestedWeightKg: e.suggestedWeightKg,
       band: e.band,
+      kind: e.kind,
     })),
   });
 }
@@ -297,7 +304,7 @@ export function renameWorkoutExercise(db: IDBDatabase, exercise: ExerciseRow, na
   return inWriteOrder(async () => {
     const stored = await readOne<SyncRecord & ExerciseRow>(db, 'workoutExercises', exercise.id);
     if (!stored || stored.deletedAt !== null) return;
-    await putLocal(db, 'workoutExercise', { ...stored, name: name.trim(), updatedAt: 0 } as SyncRecord);
+    await putLocal(db, 'workoutExercise', { ...stored, name: name.trim(), kind: null, updatedAt: 0 } as SyncRecord);
   });
 }
 
@@ -310,7 +317,16 @@ export function setExerciseRest(db: IDBDatabase, exercise: ExerciseRow, restSeco
   });
 }
 
-// New sets copy weight, reps and band from the previous set: the usual gym flow.
+// How one exercise of this workout is measured. Stored on the workout exercise only.
+export function setExerciseKind(db: IDBDatabase, exercise: ExerciseRow, kind: ExerciseKind): Promise<void> {
+  return inWriteOrder(async () => {
+    const stored = await readOne<SyncRecord & ExerciseRow>(db, 'workoutExercises', exercise.id);
+    if (!stored || stored.deletedAt !== null) return;
+    await putLocal(db, 'workoutExercise', { ...stored, kind, updatedAt: 0 } as SyncRecord);
+  });
+}
+
+// New sets copy weight, reps, duration and band from the previous set: the usual gym flow.
 // Runs inside the write queue: the position and the copied values come from the stored sets at write time.
 async function addSetLocal(db: IDBDatabase, workoutId: string, workoutExerciseId: string): Promise<void> {
   const current = (await loadWorkout(db, workoutId))?.exercises.find((e) => e.id === workoutExerciseId);
@@ -325,7 +341,7 @@ async function addSetLocal(db: IDBDatabase, workoutId: string, workoutExerciseId
     weightKg: prev?.weightKg ?? null,
     reps: prev?.reps ?? null,
     distanceM: null,
-    durationSec: null,
+    durationSec: prev?.durationSec ?? null,
     assistance: prev?.assistance ?? null,
     completed: false,
     notes: null,
@@ -353,7 +369,7 @@ function inWriteOrder<T>(fn: () => Promise<T>): Promise<T> {
 export function updateSet(
   db: IDBDatabase,
   set: SetRow,
-  patch: Partial<Pick<SetRow, 'weightKg' | 'reps' | 'assistance' | 'completed' | 'notes'>>,
+  patch: Partial<Pick<SetRow, 'weightKg' | 'reps' | 'durationSec' | 'assistance' | 'completed' | 'notes'>>,
 ): Promise<void> {
   return inWriteOrder(async () => {
     const stored = await readOne<SyncRecord & SetRow>(db, 'workoutSets', set.id);

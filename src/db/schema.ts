@@ -27,6 +27,8 @@ export const routineExercises = sqliteTable(
     restSeconds: integer('rest_seconds'),
     suggestedWeightKg: real('suggested_weight_kg'),
     band: text('band'),
+    // How the exercise is measured. Null = resolved from the target and the name (lib/exercise-kind).
+    kind: text('kind', { enum: ['reps', 'time'] }),
     updatedAt: integer('updated_at').notNull(),
     deletedAt: integer('deleted_at'),
   },
@@ -65,6 +67,7 @@ export const workoutExercises = sqliteTable(
     notes: text('notes'),
     // Rest between sets in seconds for this exercise in this workout (optional; null = use the routine or default)
     restSeconds: integer('rest_seconds'),
+    kind: text('kind', { enum: ['reps', 'time'] }),
     updatedAt: integer('updated_at').notNull(),
     deletedAt: integer('deleted_at'),
   },

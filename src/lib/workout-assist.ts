@@ -6,6 +6,7 @@ export interface AssistSet {
   position: number;
   weightKg: number | null;
   reps: number | null;
+  durationSec?: number | null;
   assistance: string | null;
   completed: boolean;
 }
@@ -25,6 +26,7 @@ export interface AssistWorkout {
 export interface PreviousSet {
   weightKg: number | null;
   reps: number | null;
+  durationSec?: number | null;
   assistance: string | null;
 }
 
@@ -43,7 +45,7 @@ export function previousSetFor(
     for (const ex of workout.exercises) {
       if (exerciseKey(ex.name) !== wanted) continue;
       const set = [...ex.sets].sort((a, b) => a.position - b.position)[setIndex];
-      if (set) return { weightKg: set.weightKg, reps: set.reps, assistance: set.assistance };
+      if (set) return { weightKg: set.weightKg, reps: set.reps, durationSec: set.durationSec ?? undefined, assistance: set.assistance };
       return null;
     }
   }
@@ -55,6 +57,7 @@ export interface FormatLabels {
   separator: string;
   times: string;
   kg: string;
+  seconds?: string;
   // Prefix of one set in the summary, with {n} for the set number, e.g. "{n}: ".
   setPrefix: string;
 }
@@ -70,7 +73,7 @@ export function setsRepsLabel(sets: number | null, reps: string | null, times: s
 export function previousSummary(previous: readonly (PreviousSet | null)[], labels: FormatLabels): string | null {
   const parts = previous.flatMap((p, i) => {
     if (!p) return [];
-    const values = [p.weightKg !== null ? `${p.weightKg} ${labels.kg}` : null, p.reps !== null ? String(p.reps) : null, p.assistance]
+    const values = [p.weightKg !== null ? `${p.weightKg} ${labels.kg}` : null, p.reps !== null ? String(p.reps) : null, p.durationSec != null ? `${p.durationSec} ${labels.seconds ?? 's'}` : null, p.assistance]
       .filter((v): v is string => v !== null && v.trim() !== '');
     const prefix = labels.setPrefix.replace('{n}', String(i + 1));
     return values.length === 0 ? [] : [`${prefix}${values.join(labels.times)}`];

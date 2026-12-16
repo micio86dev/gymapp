@@ -5,6 +5,7 @@ import { exerciseThumb } from '../exercise-thumb';
 import { resolveTypedName } from '../../lib/exercise-names';
 import { isAlreadyIn } from '../../lib/exercise-availability';
 import { duplicateItem, moveItem, parseBand, parseRestSeconds, parseSuggestedWeight, parseTargetSets } from '../../lib/routine-drafts';
+import { EXERCISE_KINDS, parseKind, resolveKind } from '../../lib/exercise-kind';
 import { openExerciseSheet, type SheetPick } from '../exercise-sheet';
 import { ValidationError } from '../idb';
 import {
@@ -122,10 +123,24 @@ export async function mountRoutines(): Promise<void> {
 
   function renderEditor(routine: RoutineRow | undefined): void {
     const drafts: ExerciseDraft[] = routine
-      ? routine.exercises.map((e) => ({ id: e.id, name: e.name, targetSets: e.targetSets, targetReps: e.targetReps, notes: e.notes, restSeconds: e.restSeconds, suggestedWeightKg: e.suggestedWeightKg, band: e.band }))
+      ? routine.exercises.map((e) => ({ id: e.id, name: e.name, targetSets: e.targetSets, targetReps: e.targetReps, notes: e.notes, restSeconds: e.restSeconds, suggestedWeightKg: e.suggestedWeightKg, band: e.band, kind: e.kind }))
       : [];
     const nameInput = h('input', { type: 'text', value: routine?.name ?? '', 'aria-label': t('routines.name') }) as HTMLInputElement;
     const list = h('div', { class: 'stack' });
+    function kindSelect(d: ExerciseDraft): HTMLSelectElement {
+      const select = h(
+        'select',
+        { 'aria-label': `${d.name}${t('common.separator')}${t('exercise.kind')}` },
+        EXERCISE_KINDS.map((kind) => h('option', { value: kind }, t(`exercise.kind.${kind}`))),
+      ) as HTMLSelectElement;
+      select.value = resolveKind(d.kind, d.name, d.targetReps);
+      select.addEventListener('change', () => {
+        d.kind = parseKind(select.value);
+        paint();
+      });
+      return select;
+    }
+
     function paint(): void {
       list.replaceChildren(
         ...drafts.map((d, i) =>
@@ -146,7 +161,8 @@ export async function mountRoutines(): Promise<void> {
                   d.targetSets = parseTargetSets((e.target as HTMLInputElement).value);
                 },
               })),
-              h('label', { class: 'field' }, t('routines.reps'), h('input', {
+              h('label', { class: 'field' }, t('exercise.kind'), kindSelect(d)),
+              h('label', { class: 'field' }, t(resolveKind(d.kind, d.name, d.targetReps) === 'time' ? 'routines.time' : 'routines.reps'), h('input', {
                 type: 'text',
                 value: d.targetReps ?? '',
                 maxlength: 20,
@@ -242,6 +258,7 @@ export async function mountRoutines(): Promise<void> {
           }
           if (near) toast(t('workout.useExisting', { name: near }));
           row.name = resolved;
+          row.kind = null;
           paint();
         },
       });

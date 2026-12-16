@@ -47,12 +47,13 @@ function chart(points: ChartPoint[]): SVGElement {
   return svg;
 }
 
-const unitOf = (metric: ProgressionMetric): string => (metric === 'maxReps' ? t('history.reps') : t('unit.kg'));
+const unitOf = (metric: ProgressionMetric): string => (metric === 'maxReps' ? t('history.reps') : metric === 'maxDuration' ? t('unit.seconds') : t('unit.kg'));
 const valueText = (metric: ProgressionMetric, p: MetricPoint): string => `${roundOne(p.value)} ${unitOf(metric)}`;
 
 // One set as the user logged it: "175 kg × 8 reps".
 function setText(set: HistorySet): string {
-  return `${set.weightKg !== null ? formatKg(set.weightKg) + t('common.times') : ''}${set.reps} ${t('history.reps')}`;
+  const amount = set.durationSec != null ? `${set.durationSec} ${t('unit.seconds')}` : `${set.reps} ${t('history.reps')}`;
+  return `${set.weightKg !== null ? formatKg(set.weightKg) + t('common.times') : ''}${amount}`;
 }
 
 export async function mountHistory(): Promise<void> {
@@ -90,6 +91,7 @@ export async function mountHistory(): Promise<void> {
   const detail = h('div', { class: 'stack' });
 
   function defaultMetric(name: string): ProgressionMetric {
+    if (metricPoints(sets, name, 'maxDuration').length > 0) return 'maxDuration';
     return metricPoints(sets, name, 'estimated1RM').length > 0 ? 'estimated1RM' : 'maxReps';
   }
 

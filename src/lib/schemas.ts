@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { EXERCISE_KINDS } from './exercise-kind';
 
 // Shared between server (validation) and client (sync payloads).
 // Every record carries a client-generated UUID, updatedAt (epoch ms) and deletedAt (epoch ms | null).
@@ -27,6 +28,7 @@ export const routineExerciseSchema = z.object({
   restSeconds: z.number().int().positive().max(900).nullish(),
   suggestedWeightKg: z.number().nonnegative().max(1000).nullish(),
   band: z.string().trim().max(60).nullish(),
+  kind: z.enum(EXERCISE_KINDS).nullish(),
 });
 
 export const workoutSchema = z.object({
@@ -49,6 +51,7 @@ export const workoutExerciseSchema = z.object({
   position: z.number().int().nonnegative(),
   notes: z.string().max(500).nullable(),
   restSeconds: z.number().int().positive().max(900).nullish(),
+  kind: z.enum(EXERCISE_KINDS).nullish(),
 });
 
 export const workoutSetSchema = z.object({
@@ -112,6 +115,7 @@ export const exerciseInputSchema = z.object({
   restSeconds: z.number().int().positive().max(900).nullable().optional(),
   suggestedWeightKg: z.number().nonnegative().max(1000).nullable().optional(),
   band: z.string().trim().max(60).nullable().optional(),
+  kind: z.enum(EXERCISE_KINDS).nullable().optional(),
 });
 
 export const routineInputSchema = z.object({
@@ -144,6 +148,7 @@ export const workoutExerciseInputSchema = z.object({
   name: trimmedName,
   notes: optionalText(500),
   restSeconds: z.number().int().positive().max(900).nullish(),
+  kind: z.enum(EXERCISE_KINDS).nullish(),
   sets: z.array(setInputSchema).max(500).optional(),
 });
 

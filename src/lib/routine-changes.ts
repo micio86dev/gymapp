@@ -1,3 +1,4 @@
+import type { ExerciseKind } from './exercise-kind';
 // What an allenamento changed compared with its routine, offered to the user at finish. Pure: no DOM, database or network.
 // Nothing is written here: the caller applies the changes only after the user confirms.
 import { exerciseKey } from './exercise-names';
@@ -13,6 +14,7 @@ export interface WorkoutExerciseLike {
   id?: string;
   name: string;
   restSeconds: number | null;
+  kind?: ExerciseKind | null;
 }
 
 // A workout exercise that replaced a routine exercise during this workout (see the workout page). Kept on this device.
@@ -37,7 +39,7 @@ export interface WorkoutSession {
 
 export interface RoutineChanges {
   // Exercises done in the workout that the routine does not have yet.
-  added: { name: string; restSeconds: number | null; workoutExerciseId?: string }[];
+  added: { name: string; restSeconds: number | null; kind?: ExerciseKind | null; workoutExerciseId?: string }[];
   // Routine exercises whose rest was set to a different value in the workout.
   restChanged: { routineExerciseId: string; name: string; from: number | null; to: number }[];
   // Routine exercises replaced by another exercise during the workout. Only the name changes.
@@ -80,7 +82,7 @@ export function planRoutineChanges(
     if (!match) {
       if (seenAdded.has(key)) continue;
       seenAdded.add(key);
-      added.push({ name: ex.name, restSeconds: ex.restSeconds, workoutExerciseId: ex.id });
+      added.push({ name: ex.name, restSeconds: ex.restSeconds, kind: ex.kind, workoutExerciseId: ex.id });
       continue;
     }
     if (seenRoutine.has(match.id)) continue;

@@ -9,6 +9,7 @@ import { isAlreadyIn } from '../../lib/exercise-availability';
 import { openExerciseSheet, type SheetPick } from '../exercise-sheet';
 import { t } from '../i18n';
 import { clampRestSeconds, parseNumber } from '../../lib/numbers';
+import { EXERCISE_KINDS, parseKind, resolveKind, setSeconds, type ExerciseKind } from '../../lib/exercise-kind';
 import { readOne, ValidationError, type SyncRecord } from '../idb';
 import { loadAlertPrefs, requestNotifications, saveAlertPrefs, unlockAudio } from '../alerts';
 import { notifyRestChanged } from '../rest-bar';
@@ -27,6 +28,7 @@ import {
   loadWorkouts,
   renameWorkoutExercise,
   saveRoutine,
+  setExerciseKind,
   setExerciseRest,
   toggleSetDone,
   updateSet,
@@ -226,10 +228,35 @@ export async function mountWorkout(): Promise<void> {
     if (note) lines.push(h('p', { class: 'muted exercise-note' }, note));
     const last = previousSummary(
       ex.sets.map((_, i) => previousSetFor(history, ex.name, i)),
-      { separator: t('common.separator'), times: t('common.times'), kg: t('unit.kg'), setPrefix: t('workout.setPrefix') },
+      { separator: t('common.separator'), times: t('common.times'), kg: t('unit.kg'), seconds: t('unit.seconds'), setPrefix: t('workout.setPrefix') },
     );
     if (last) lines.push(h('p', { class: 'muted last-time' }, t('workout.lastTime', { values: last })));
     return h('div', { class: 'exercise-meta' }, ...lines);
+  }
+
+  function kindOf(ex: ExerciseRow): ExerciseKind {
+    const target = routineExerciseFor(ex);
+    // After a replacement the routine exercise is a different one: its type and target say nothing about this name.
+    const same = target && exerciseKey(target.name) === exerciseKey(ex.name) ? target : undefined;
+    return resolveKind(ex.kind ?? same?.kind, ex.name, same?.targetReps);
+  }
+
+  function exerciseKindSelect(ex: ExerciseRow): HTMLSelectElement {
+    const select = h(
+      'select',
+      { 'aria-label': `${ex.name}${t('common.separator')}${t('exercise.kind')}` },
+      EXERCISE_KINDS.map((kind) => h('option', { value: kind }, t(`exercise.kind.${kind}`))),
+    ) as HTMLSelectElement;
+    select.value = kindOf(ex);
+    select.addEventListener('change', () => {
+      const kind = parseKind(select.value);
+      if (!kind) return;
+      void mutate(async () => {
+        await setExerciseKind(db, ex, kind);
+        await reload();
+      });
+    });
+    return select;
   }
 
   function exerciseCard(ex: ExerciseRow): HTMLElement {
@@ -253,12 +280,13 @@ export async function mountWorkout(): Promise<void> {
       exerciseMeta(ex),
       h('button', { class: 'btn secondary block', type: 'button', onclick: () => void openReplace(ex) }, t('exercise.replace')),
       h('label', { class: 'inline exercise-rest' }, t('workout.exerciseRest') + ' ', exerciseRestInput(ex)),
+      h('label', { class: 'inline exercise-kind' }, t('exercise.kind') + ' ', exerciseKindSelect(ex)),
       h(
         'div',
         { class: 'set-head' },
         h('span', {}, t('workout.setHeaderNumber')),
         h('span', {}, t('workout.setHeaderKg')),
-        h('span', {}, t('workout.setHeaderReps')),
+        h('span', {}, t(kindOf(ex) === 'time' ? 'workout.setHeaderSeconds' : 'workout.setHeaderReps')),
         h('span', {}, t('workout.setHeaderBand')),
         h('span', {}, t('workout.setHeaderDone')),
         h('span', {}, ''),
@@ -318,13 +346,20 @@ export async function mountWorkout(): Promise<void> {
       // Saved while typing: a refresh mid-set keeps every digit. No re-render, so focus stays put.
       oninput: (e: Event) => editSet(s, { weightKg: parseNumber((e.target as HTMLInputElement).value) }),
     }) as HTMLInputElement;
+    // A timed exercise logs seconds in durationSec; seconds typed as reps before the type existed are still shown.
+    const timed = kindOf(ex) === 'time';
+    const current = timed ? setSeconds(s) : s.reps;
+    const previous = ghost ? (timed ? setSeconds(ghost) : ghost.reps) : null;
     const reps = h('input', {
       type: 'text',
       inputmode: 'numeric',
-      'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t('aria.reps') }),
-      value: s.reps ?? '',
-      placeholder: ghost?.reps !== null && ghost?.reps !== undefined ? String(ghost.reps) : '',
-      oninput: (e: Event) => editSet(s, { reps: parseNumber((e.target as HTMLInputElement).value) }),
+      'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t(timed ? 'aria.seconds' : 'aria.reps') }),
+      value: current ?? '',
+      placeholder: previous !== null ? String(previous) : '',
+      oninput: (e: Event) => {
+        const typed = parseNumber((e.target as HTMLInputElement).value);
+        editSet(s, timed ? { durationSec: typed, reps: null } : { reps: typed });
+      },
     }) as HTMLInputElement;
     const band = h('input', {
       type: 'text',
@@ -581,6 +616,7 @@ export async function mountWorkout(): Promise<void> {
         restSeconds: changes.restChanged.find((c) => c.routineExerciseId === e.id)?.to ?? e.restSeconds,
         suggestedWeightKg: e.suggestedWeightKg,
         band: e.band,
+        kind: renamed.has(e.id) ? null : e.kind,
       }));
       for (const a of changes.added) {
         const planned = session.targets.find((x) => x.workoutExerciseId === a.workoutExerciseId);
@@ -592,6 +628,7 @@ export async function mountWorkout(): Promise<void> {
           restSeconds: a.restSeconds,
           suggestedWeightKg: null,
           band: null,
+          kind: a.kind,
         });
       }
       try {

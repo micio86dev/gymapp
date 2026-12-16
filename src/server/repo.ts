@@ -11,6 +11,7 @@ import {
   type WorkoutSetRecord,
   uuidSchema,
 } from '../lib/schemas';
+import type { ExerciseKind } from '../lib/exercise-kind';
 import { tombstone, writeRecord } from './sync';
 import { exerciseProgression, type HistorySet, type ExerciseProgression } from '../lib/progression';
 
@@ -82,6 +83,8 @@ export interface ExerciseInput {
   restSeconds?: number | null;
   suggestedWeightKg?: number | null;
   band?: string | null;
+  // Omitted = keep the stored kind; null = back to automatic.
+  kind?: ExerciseKind | null;
 }
 
 // Replaces the exercise list of a routine. Exercises not present anymore are soft-deleted.
@@ -115,6 +118,7 @@ function writeRoutineExercises(db: Db, routineId: string, exercises: ExerciseInp
       restSeconds: e.restSeconds ?? null,
       suggestedWeightKg: e.suggestedWeightKg ?? null,
       band: e.band ?? null,
+      kind: e.kind,
       deletedAt: null,
     });
   });
@@ -228,6 +232,7 @@ export interface WorkoutExerciseInput {
   name: string;
   notes?: string | null;
   restSeconds?: number | null;
+  kind?: ExerciseKind | null;
   sets?: SetInput[];
 }
 
@@ -271,6 +276,7 @@ export function createWorkout(
       position,
       notes: ex.notes ?? null,
       restSeconds: ex.restSeconds ?? null,
+      kind: ex.kind,
       deletedAt: null,
     });
     (ex.sets ?? []).forEach((s, setPos) => {
@@ -335,6 +341,7 @@ export function addExercise(db: Db, workoutId: string, input: WorkoutExerciseInp
     position: workout.exercises.length,
     notes: input.notes ?? null,
     restSeconds: input.restSeconds ?? null,
+    kind: input.kind,
     deletedAt: null,
   });
   return getWorkout(db, workoutId);
