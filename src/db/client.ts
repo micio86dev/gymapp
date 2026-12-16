@@ -8,6 +8,7 @@ import { seedRoutines } from './seed';
 import { runRoutineRelease } from '../server/release';
 import { runCasaRoutines } from '../server/casa';
 import { runCalisthenicsRoutine } from '../server/calisthenics';
+import { runBenchPressSwap } from '../server/bench-press-swap';
 
 export type Db = BetterSQLite3Database<typeof schema>;
 
@@ -45,6 +46,8 @@ export function getDb(): Db {
     runCasaRoutines(singleton.db);
     // The Calisthenics routine is created once, after the release, and is never retired by it.
     runCalisthenicsRoutine(singleton.db);
+    // After the routines above exist: the dumbbell bench press becomes the machine chest press, once.
+    runBenchPressSwap(singleton.db);
   }
   return singleton.db;
 }
