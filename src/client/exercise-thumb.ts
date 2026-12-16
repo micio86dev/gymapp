@@ -1,6 +1,6 @@
 import { h } from './dom';
 import { t } from './i18n';
-import { artFor } from '../lib/exercise-art';
+import { artFor, type MuscleGroup } from '../lib/exercise-art';
 
 // Small bundled illustration for an exercise. Unknown names get their muscle-group drawing (see artFor).
 export function exerciseThumb(name: string, size: number): HTMLElement {
@@ -13,4 +13,9 @@ export function exerciseThumb(name: string, size: number): HTMLElement {
     loading: 'lazy',
     decoding: 'async',
   });
+}
+
+// Illustration of a muscle group. Decorative: it is always shown next to the group name.
+export function groupThumb(group: MuscleGroup, size: number): HTMLElement {
+  return h('img', { class: 'group-thumb', src: `/exercises/group-${group}.svg`, alt: '', width: size, height: size, decoding: 'async' });
 }

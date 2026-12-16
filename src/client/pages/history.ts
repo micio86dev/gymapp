@@ -1,7 +1,19 @@
 import { getApp } from '../app';
+import { groupThumb } from '../exercise-thumb';
 import { h, byId, formatKg, svgEl } from '../dom';
 import { t, formatDate } from '../i18n';
-import { deleteAllFinishedWorkouts, loadWorkouts, type WorkoutRow } from '../store';
+import { deleteAllFinishedWorkouts, deleteWorkout, loadRoutines, loadWorkouts, type ExerciseRow, type RoutineExerciseRow, type WorkoutRow } from '../store';
+import {
+  compareToRoutine,
+  completionPct,
+  overviewSeries,
+  OVERVIEW_METRICS,
+  OVERVIEW_PERIODS,
+  type OverviewMetric,
+  type OverviewPeriod,
+} from '../../lib/history-overview';
+import { resolveKind, setSeconds } from '../../lib/exercise-kind';
+import { exerciseKey } from '../../lib/exercise-names';
 import {
   historySetsFromWorkouts,
   metricBest,
@@ -56,21 +68,230 @@ function setText(set: HistorySet): string {
   return `${set.weightKg !== null ? formatKg(set.weightKg) + t('common.times') : ''}${amount}`;
 }
 
+// Bar chart as inline SVG. All charts of one view can share `max`, so their heights are comparable.
+function bars(values: number[], max: number, mini: boolean, onPick?: (index: number) => void): SVGElement {
+  const slot = 10;
+  const height = 100;
+  const svg = svgEl('svg', {
+    viewBox: `0 0 ${values.length * slot} ${height}`,
+    preserveAspectRatio: 'none',
+    role: 'img',
+    'aria-label': t('history.chartLabel'),
+    class: mini ? 'bars mini' : 'bars',
+  });
+  const rects = values.map((value) => {
+    const size = value > 0 ? Math.max(2, (value / max) * height) : 0;
+    return svgEl('rect', { x: 0, y: height - size, width: slot - 2, height: size });
+  });
+  rects.forEach((rect, i) => rect.setAttribute('x', String(i * slot + 1)));
+  svg.append(svgEl('line', { x1: 0, x2: values.length * slot, y1: height, y2: height, 'vector-effect': 'non-scaling-stroke' }), ...rects);
+  if (onPick) {
+    const pick = (index: number): void => {
+      rects.forEach((rect, i) => rect.classList.toggle('on', i === index));
+      onPick(index);
+    };
+    const fromPointer = (event: Event): void => {
+      if (!(event instanceof MouseEvent)) return;
+      const box = svg.getBoundingClientRect();
+      pick(Math.min(values.length - 1, Math.max(0, Math.floor(((event.clientX - box.left) / box.width) * values.length))));
+    };
+    svg.addEventListener('pointerdown', fromPointer);
+    svg.addEventListener('pointermove', fromPointer);
+    pick(values.length - 1);
+  }
+  return svg;
+}
+
+// Training trend: the total as one chart, then one small chart per muscle group on a shared scale.
+function overviewSection(finished: WorkoutRow[]): HTMLElement {
+  const metricSelect = h(
+    'select',
+    { 'aria-label': t('history.metric') },
+    OVERVIEW_METRICS.map((m) => h('option', { value: m }, t(`history.overview.metric.${m}`))),
+  );
+  const periodSelect = h(
+    'select',
+    { 'aria-label': t('history.overview.period') },
+    OVERVIEW_PERIODS.map((p) => h('option', { value: p }, t(`history.overview.period.${p}`))),
+  );
+  periodSelect.value = 'months';
+  const body = h('div', { class: 'stack' });
+
+  const paint = (): void => {
+    const metric: OverviewMetric = OVERVIEW_METRICS.find((m) => m === metricSelect.value) ?? 'sets';
+    const period: OverviewPeriod = OVERVIEW_PERIODS.find((p) => p === periodSelect.value) ?? 'months';
+    const series = overviewSeries(finished, period, metric, Date.now());
+    if (series.groups.length === 0) {
+      body.replaceChildren(h('p', { class: 'muted' }, t('history.overview.empty')));
+      return;
+    }
+    const amount = (value: number): string => (metric === 'volume' ? formatKg(Math.round(value)) : String(value));
+    const bucketLabel = (start: number): string =>
+      period === 'weeks'
+        ? t('history.overview.week', { date: formatDate(start) })
+        : new Intl.DateTimeFormat(t('date.locale'), { month: 'long', year: 'numeric' }).format(start);
+    const when = h('span', {});
+    const value = h('strong', {});
+    const total = bars(series.total, Math.max(...series.total), false, (i) => {
+      when.textContent = bucketLabel(series.starts[i]);
+      value.textContent = amount(series.total[i]);
+    });
+    const groupMax = Math.max(...series.groups.flatMap((g) => g.values));
+    body.replaceChildren(
+      h('section', { class: 'card' }, h('div', { class: 'readout' }, when, value), total),
+      h('h2', { class: 'section' }, t('history.byGroup')),
+      h(
+        'div',
+        { class: 'group-grid' },
+        series.groups.map((g) =>
+          h(
+            'section',
+            { class: 'card' },
+            h('div', { class: 'group-head' }, groupThumb(g.group, 44), h('span', {}, t(`group.${g.group}`)), h('strong', {}, amount(g.values.reduce((a, b) => a + b, 0)))),
+            bars(g.values, groupMax, true),
+          ),
+        ),
+      ),
+    );
+  };
+
+  metricSelect.addEventListener('change', paint);
+  periodSelect.addEventListener('change', paint);
+  paint();
+  return h('div', { class: 'stack' }, h('h2', { class: 'section' }, t('history.trend.title')), h('div', { class: 'row' }, metricSelect, periodSelect), body);
+}
+
+const signed = (pct: number): string => `${pct > 0 ? '+' : ''}${pct}%`;
+const deltaBadge = (pct: number, text: string): HTMLElement => h('span', { class: `badge${pct > 0 ? ' up' : pct < 0 ? ' down' : ''}` }, text);
+
+function workoutBadges(workout: WorkoutRow, routine: RoutineExerciseRow[] | null): HTMLElement {
+  const completion = completionPct(workout.exercises);
+  const { overallPct } = compareToRoutine(workout.exercises, routine);
+  return h(
+    'div',
+    { class: 'row wrap' },
+    completion !== null ? h('span', { class: 'badge' }, t('history.completion', { pct: completion })) : null,
+    overallPct !== null ? deltaBadge(overallPct, t('history.vsRoutine', { pct: signed(overallPct) })) : null,
+  );
+}
+
+function workoutMeta(w: WorkoutRow): string {
+  return `${formatDate(w.startedAt)}${t('common.separator')}${formatDuration(w.elapsedMs)}${w.bodyweightKg !== null ? `${t('common.separator')}${formatKg(w.bodyweightKg)}` : ''}`;
+}
+
+function workoutList(finished: WorkoutRow[], routineOf: (w: WorkoutRow) => RoutineExerciseRow[] | null): HTMLElement {
+  if (finished.length === 0) return h('p', { class: 'muted' }, t('history.empty'));
+  const newestFirst = [...finished].sort((a, b) => b.startedAt - a.startedAt);
+  const list = h('div', { class: 'stack' });
+  const more = h('button', { class: 'btn secondary block', type: 'button' }, t('history.more'));
+  let shown = 0;
+  const showPage = (): void => {
+    const page = newestFirst.slice(shown, shown + 20);
+    shown += page.length;
+    list.append(
+      ...page.map((w) =>
+        h(
+          'a',
+          { class: 'card workout-link', href: `#w=${encodeURIComponent(w.id)}` },
+          h('strong', {}, w.name),
+          h('span', { class: 'muted' }, workoutMeta(w)),
+          workoutBadges(w, routineOf(w)),
+        ),
+      ),
+    );
+    more.hidden = shown >= newestFirst.length;
+  };
+  more.addEventListener('click', showPage);
+  showPage();
+  return h('div', { class: 'stack' }, list, more);
+}
+
+function loggedSetText(exercise: ExerciseRow, set: ExerciseRow['sets'][number]): string {
+  const timed = resolveKind(exercise.kind, exercise.name) === 'time';
+  const amount = timed ? setSeconds(set) : set.reps;
+  const parts = [
+    set.weightKg !== null ? formatKg(set.weightKg) : null,
+    amount !== null ? `${amount} ${t(timed ? 'unit.seconds' : 'history.reps')}` : null,
+  ].filter((part) => part !== null);
+  const text = parts.length > 0 ? parts.join(t('common.times')) : t('workout.noValue');
+  return set.assistance ? `${text}${t('common.separator')}${set.assistance}` : text;
+}
+
+function workoutDetail(workout: WorkoutRow | undefined, routine: RoutineExerciseRow[] | null, onDelete: (w: WorkoutRow) => Promise<void>): HTMLElement[] {
+  const back = h('a', { class: 'btn secondary block', href: '#' }, t('history.back'));
+  if (!workout) return [back, h('p', { class: 'muted' }, t('history.notFound'))];
+  const comparison = compareToRoutine(workout.exercises, routine);
+
+  const box = h('div', { class: 'stack' });
+  const showButton = (): void => {
+    box.replaceChildren(h('button', { class: 'btn danger block', type: 'button', onclick: showConfirm }, t('history.deleteOne')));
+  };
+  // Destructive: the red button only opens the confirmation; nothing is deleted until the user confirms.
+  const showConfirm = (): void => {
+    const confirmButton = h('button', { class: 'btn danger', type: 'button' }, t('history.deleteOneConfirmButton'));
+    confirmButton.addEventListener('click', () => {
+      confirmButton.disabled = true;
+      void onDelete(workout);
+    });
+    box.replaceChildren(
+      h(
+        'section',
+        { class: 'card', role: 'alertdialog', 'aria-labelledby': 'delete-one-msg' },
+        h('p', { id: 'delete-one-msg' }, t('history.deleteOneConfirm', { name: workout.name, date: formatDate(workout.startedAt) })),
+        h('div', { class: 'row wrap' }, confirmButton, h('button', { class: 'btn secondary', type: 'button', onclick: showButton }, t('history.cancel'))),
+      ),
+    );
+    box.scrollIntoView({ block: 'center' });
+  };
+  showButton();
+
+  return [
+    back,
+    h(
+      'section',
+      { class: 'card' },
+      h('strong', { class: 'big' }, workout.name),
+      h('span', { class: 'muted' }, workoutMeta(workout)),
+      workoutBadges(workout, routine),
+      h('span', { class: 'muted' }, t(comparison.overallPct === null ? 'history.vsRoutine.none' : 'history.vsRoutine.hint')),
+      workout.notes ? h('p', {}, workout.notes) : null,
+    ),
+    ...workout.exercises.map((e) => {
+      const pct = comparison.byKey.get(exerciseKey(e.name));
+      return h(
+        'section',
+        { class: 'card' },
+        h('div', { class: 'row between' }, h('strong', {}, e.name), pct !== undefined ? deltaBadge(pct, signed(pct)) : null),
+        h(
+          'ul',
+          { class: 'set-list' },
+          e.sets.map((s) => h('li', { class: s.completed ? '' : 'skipped' }, h('span', {}, loggedSetText(e, s)), h('span', {}, t(s.completed ? 'history.set.done' : 'history.set.skipped')))),
+        ),
+        e.notes ? h('span', { class: 'muted' }, e.notes) : null,
+      );
+    }),
+    box,
+  ];
+}
+
 export async function mountHistory(): Promise<void> {
   const { db, engine } = await getApp();
   const root = byId('history');
-  const workouts = await loadWorkouts(db);
+  const [workouts, routines] = await Promise.all([loadWorkouts(db), loadRoutines(db)]);
   if (workouts.length === 0) {
     // New device: history arrives with the first sync. Reload once it has landed.
     // subscribe() calls the listener at once, so the handle is read only after it returns.
     let reloading = false;
     let unsubscribe: (() => void) | undefined;
     unsubscribe = engine.subscribe((s) => {
-      if (s.state === 'synced' && !reloading) {
+      if (s.state !== 'synced' || reloading) return;
+      // Only reload when the sync brought workouts: an empty history (all deleted) would reload forever.
+      void loadWorkouts(db).then((arrived) => {
+        if (arrived.length === 0 || reloading) return;
         reloading = true;
         unsubscribe?.();
         location.reload();
-      }
+      });
     });
   }
   const finished = workouts.filter((w) => w.status === 'finished');
@@ -158,32 +379,52 @@ export async function mountHistory(): Promise<void> {
     paint(select.value, metricFrom(metricSelect.value));
   });
   metricSelect.addEventListener('change', () => paint(select.value, metricFrom(metricSelect.value)));
-  root.replaceChildren(
-    h(
-      'section',
-      { class: 'card' },
-      h('label', {}, t('history.exercise'), select),
-      h('label', {}, t('history.metric'), metricSelect),
-    ),
-    detail,
+  const routineOf = (w: WorkoutRow): RoutineExerciseRow[] | null => routines.find((r) => r.id === w.routineId)?.exercises ?? null;
+  const overview = h(
+    'div',
+    { class: 'stack' },
+    finished.length > 0 ? overviewSection(finished) : null,
     h('h2', { class: 'section' }, t('history.workouts')),
-    ...(finished.length === 0
-      ? [h('p', { class: 'muted' }, t('history.empty'))]
-      : finished.slice(0, 100).map((w) =>
+    workoutList(finished, routineOf),
+    groups.length > 0
+      ? h(
+          'details',
+          { class: 'disclosure' },
+          h('summary', { class: 'section' }, t('history.byExercise')),
           h(
-            'section',
-            { class: 'card' },
-            h('strong', {}, w.name),
-            h(
-              'span',
-              { class: 'muted' },
-              `${formatDate(w.startedAt)}${t('common.separator')}${formatDuration(w.elapsedMs)}${w.bodyweightKg !== null ? `${t('common.separator')}${formatKg(w.bodyweightKg)}` : ''}`,
-            ),
+            'div',
+            { class: 'stack' },
+            h('section', { class: 'card' }, h('label', {}, t('history.exercise'), select), h('label', {}, t('history.metric'), metricSelect)),
+            detail,
           ),
-        )),
+        )
+      : null,
+    deleteAllControl(finished.length),
   );
+  const workoutView = h('div', { class: 'stack' });
+  root.replaceChildren(overview, workoutView);
 
-  root.append(deleteAllControl(finished.length));
+  async function deleteOne(workout: WorkoutRow): Promise<void> {
+    await deleteWorkout(db, workout);
+    void engine.sync({ force: true });
+    window.history.replaceState(null, '', location.pathname);
+    location.reload();
+  }
+
+  // The detail of one workout lives at #w=<id>, so the browser's back button returns to the list.
+  function route(): void {
+    const id = new URLSearchParams(location.hash.slice(1)).get('w');
+    overview.hidden = id !== null;
+    workoutView.hidden = id === null;
+    workoutView.replaceChildren(...(id === null ? [] : workoutDetail(finished.find((w) => w.id === id), routineOfId(id), deleteOne)));
+    if (id !== null) window.scrollTo(0, 0);
+  }
+  function routineOfId(id: string): RoutineExerciseRow[] | null {
+    const workout = finished.find((w) => w.id === id);
+    return workout ? routineOf(workout) : null;
+  }
+  window.addEventListener('hashchange', route);
+  route();
   if (groups.length > 0) {
     metricSelect.value = defaultMetric(groups[0].label);
     paint(groups[0].label, metricFrom(metricSelect.value));

@@ -30,7 +30,7 @@ const cable = (a, b) => line([a, b], ACCENT, 2.5);
 const band = (a, b) => line([a, b], ACCENT, 4, 'stroke-dasharray="6 4"');
 const floor = (x1 = 20, x2 = 180) => line([[x1, FLOOR + 4], [x2, FLOOR + 4]], MUTED, 3);
 
-// Standing base used by the group fallbacks and standing exercises.
+// Standing base used by the standing exercises.
 const STAND = {
   head: [100, 38],
   sh: [100, 64],
@@ -139,16 +139,30 @@ const POSES = {
   },
 };
 
-// Group fallbacks: the standing figure with the worked area highlighted.
-const GROUP_AREAS = {
-  shoulders: [[100, 68, 26]],
-  chest: [[100, 86, 20]],
-  back: [[100, 92, 22]],
-  arms: [[84, 104, 12], [116, 104, 12]],
-  core: [[100, 118, 18]],
-  legs: [[100, 150, 22]],
-  // No highlight: used when the exercise is not recognised.
-  general: [],
+// Muscle groups: a body silhouette (front view, back view for the back) with the worked muscles in the accent colour.
+const BODY = '#52525b';
+const BODY_PARTS = [
+  dot([100, 34], 19, BODY),
+  `<path d="M90,48 h20 v14 l30,8 l-10,54 v16 h-60 v-16 l-10,-54 l30,-8 z" fill="${BODY}" stroke="${BODY}" stroke-width="8" stroke-linejoin="round"/>`,
+  line([[61, 76], [47, 112], [40, 150]], BODY, 19),
+  line([[139, 76], [153, 112], [160, 150]], BODY, 19),
+  line([[83, 138], [80, 164], [78, 188]], BODY, 26),
+  line([[117, 138], [120, 164], [122, 188]], BODY, 26),
+].join('\n  ');
+
+const muscle = (d) => `<path d="${d}" fill="${ACCENT}"/>`;
+const GROUP_MUSCLES = {
+  shoulders: muscle('M80,66 Q50,58 48,94 Q66,98 76,84 Z') + muscle('M120,66 Q150,58 152,94 Q134,98 124,84 Z'),
+  chest: muscle('M97,70 H72 Q62,72 64,90 Q70,106 97,100 Z') + muscle('M103,70 H128 Q138,72 136,90 Q130,106 103,100 Z'),
+  back:
+    muscle('M100,56 L130,72 L100,104 L70,72 Z') +
+    muscle('M67,86 Q68,114 95,130 L95,110 Z') +
+    muscle('M133,86 Q132,114 105,130 L105,110 Z'),
+  arms: line([[57, 88], [48, 110]], ACCENT, 17) + line([[143, 88], [152, 110]], ACCENT, 17) + line([[45, 123], [41, 144]], ACCENT, 14) + line([[155, 123], [159, 144]], ACCENT, 14),
+  core: [0, 1, 2].flatMap((row) => [80, 103].map((x) => `<rect x="${x}" y="${93 + row * 17}" width="17" height="13" rx="5" fill="${ACCENT}"/>`)).join(''),
+  legs: line([[83, 146], [81, 162]], ACCENT, 21) + line([[117, 146], [119, 162]], ACCENT, 21) + line([[79, 173], [78, 186]], ACCENT, 17) + line([[121, 173], [122, 186]], ACCENT, 17),
+  // Used when the exercise is not recognised: a dumbbell over the plain body.
+  general: line([[62, 108], [138, 108]], ACCENT, 10) + [[58, 26], [142, 26], [40, 18], [160, 18]].map(([x, r]) => line([[x, 108 - r], [x, 108 + r]], ACCENT, 14)).join(''),
 };
 
 function svg(body, label) {
@@ -167,9 +181,8 @@ for (const [slug, { p, eq }] of Object.entries(POSES)) {
   writeFileSync(join(OUT, `${slug}.svg`), svg(body, slug));
   written.push(`${slug}.svg`);
 }
-for (const [group, areas] of Object.entries(GROUP_AREAS)) {
-  const glow = areas.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${ACCENT}" fill-opacity="0.45"/>`).join('');
-  writeFileSync(join(OUT, `group-${group}.svg`), svg(`${floor(20, 180)}\n  ${glow}\n  ${figure(STAND)}`, group));
+for (const [group, muscles] of Object.entries(GROUP_MUSCLES)) {
+  writeFileSync(join(OUT, `group-${group}.svg`), svg(`${BODY_PARTS}\n  ${muscles}`, group));
   written.push(`group-${group}.svg`);
 }
 writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(written.map((f) => `/exercises/${f}`), null, 2) + '\n');

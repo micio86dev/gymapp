@@ -1,6 +1,6 @@
 import { h, toast } from './dom';
 import { t, type MessageKey } from './i18n';
-import { exerciseThumb } from './exercise-thumb';
+import { exerciseThumb, groupThumb } from './exercise-thumb';
 import { exercisesAvailableInGroup, isAlreadyIn } from '../lib/exercise-availability';
 import { MUSCLE_GROUP_ORDER } from '../lib/exercise-groups';
 import type { MuscleGroup } from '../lib/exercise-art';
@@ -107,7 +107,7 @@ export function openExerciseSheet(options: ExerciseSheetOptions): void {
         'div',
         { class: 'sheet-groups' },
         ...MUSCLE_GROUP_ORDER.map((g) =>
-          h('button', { class: 'btn secondary sheet-group', type: 'button', onclick: () => { group = g; render(); } }, t(GROUP_LABEL[g])),
+          h('button', { class: 'btn secondary sheet-group', type: 'button', onclick: () => { group = g; render(); } }, groupThumb(g, 72), h('span', {}, t(GROUP_LABEL[g]))),
         ),
       ),
     ];
@@ -117,7 +117,7 @@ export function openExerciseSheet(options: ExerciseSheetOptions): void {
     const names = exercisesAvailableInGroup(g, knownNames, usedNames);
     return [
       h('button', { class: 'btn secondary block', type: 'button', onclick: () => { group = null; render(); } }, t('exercise.changeGroup')),
-      h('p', { class: 'label' }, t(GROUP_LABEL[g])),
+      h('div', { class: 'row' }, groupThumb(g, 48), h('p', { class: 'label' }, t(GROUP_LABEL[g]))),
       names.length > 0 ? cards(names) : h('p', { class: 'muted' }, t('exercise.noneInGroup')),
       typedRow(),
     ];
