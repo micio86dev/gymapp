@@ -7,6 +7,7 @@ import * as schema from './schema';
 import { seedRoutines } from './seed';
 import { runRoutineRelease } from '../server/release';
 import { runCasaRoutines } from '../server/casa';
+import { runCalisthenicsRoutine } from '../server/calisthenics';
 
 export type Db = BetterSQLite3Database<typeof schema>;
 
@@ -42,6 +43,8 @@ export function getDb(): Db {
     runRoutineRelease(singleton.db);
     // Casa 1 and Casa 2 are created once, after the release, and are never retired by it.
     runCasaRoutines(singleton.db);
+    // The Calisthenics routine is created once, after the release, and is never retired by it.
+    runCalisthenicsRoutine(singleton.db);
   }
   return singleton.db;
 }
