@@ -1,13 +1,13 @@
 // Domain actions on the device. Every mutation goes through putLocal, so it is persisted,
 // queued for sync and visible offline. Reads join the flat IndexedDB stores into views.
 
-import type { ImportPlan } from '../lib/csv';
-import { putLocal, putLocalMany, readAll, readOne, ENTITY_STORE, type EntityName, type SyncRecord } from './idb';
+import { putLocal, putLocalMany, readAll, readByIndex, readOne, ENTITY_STORE, type EntityName, type SyncRecord } from './idb';
 import { t } from './i18n';
 import { backupSchema, ENTITY_SCHEMAS } from '../lib/schemas';
-import { planRestoreRecord } from '../lib/records';
+import { alive, nextSetPosition, planRestoreRecord, stripSync } from '../lib/records';
+import { planImportWrites } from '../lib/import-writes';
 import { startWorkoutRecords } from '../lib/workout-plan';
-import { ImportError } from '../lib/csv';
+import { ImportError, type ImportPlan } from '../lib/csv';
 
 export interface SetRow {
   id: string;
@@ -69,8 +69,6 @@ export interface RoutineRow {
   exercises: RoutineExerciseRow[];
 }
 
-type Alive<T extends { deletedAt: number | null }> = T[];
-const alive = <T extends { deletedAt: number | null }>(rows: T[]): Alive<T> => rows.filter((r) => r.deletedAt === null);
 const newId = () => crypto.randomUUID();
 
 export async function loadRoutines(db: IDBDatabase): Promise<RoutineRow[]> {
@@ -87,13 +85,6 @@ export async function loadRoutines(db: IDBDatabase): Promise<RoutineRow[]> {
       exercises: liveExercises.filter((e) => e.routineId === r.id).map(stripSync),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
-}
-
-function stripSync<T extends object>(row: T): T {
-  const { updatedAt: _u, deletedAt: _d, ...rest } = row as T & SyncRecord;
-  void _u;
-  void _d;
-  return rest as T;
 }
 
 // Every exercise name the user has used, from routines and workouts (live records only). Used for suggestions.
@@ -126,8 +117,29 @@ export async function loadWorkouts(db: IDBDatabase): Promise<WorkoutRow[]> {
     .sort((a, b) => b.startedAt - a.startedAt);
 }
 
+// Reads one workout through the workoutId index: only its own exercises and sets, not the whole history.
 export async function loadWorkout(db: IDBDatabase, id: string): Promise<WorkoutRow | undefined> {
-  return (await loadWorkouts(db)).find((w) => w.id === id);
+  const workout = await readOne<SyncRecord & WorkoutRow>(db, 'workouts', id);
+  if (!workout || workout.deletedAt !== null) return undefined;
+  const [exercises, sets] = await Promise.all([
+    readByIndex<SyncRecord & ExerciseRow>(db, 'workoutExercises', 'workoutId', id),
+    readByIndex<SyncRecord & SetRow>(db, 'workoutSets', 'workoutId', id),
+  ]);
+  const liveSets = alive(sets).sort((a, b) => a.position - b.position);
+  const liveExercises = alive(exercises).sort((a, b) => a.position - b.position);
+  return {
+    ...stripSync(workout),
+    exercises: liveExercises.map((e) => ({
+      ...stripSync(e),
+      sets: liveSets.filter((s) => s.workoutExerciseId === e.id).map(stripSync),
+    })),
+  };
+}
+
+// Names of every exercise in the history, for the near-duplicate check. Reads exercise rows only, not sets.
+export async function workoutExerciseNames(db: IDBDatabase): Promise<string[]> {
+  const exercises = await readAll<SyncRecord & ExerciseRow>(db, 'workoutExercises');
+  return alive(exercises).map((e) => e.name);
 }
 
 // Every imported key counts, including soft-deleted sets, so a deleted row is not re-added on re-import.
@@ -290,7 +302,8 @@ export function setExerciseRest(db: IDBDatabase, exercise: ExerciseRow, restSeco
 // Runs inside the write queue: the position and the copied values come from the stored sets at write time.
 async function addSetLocal(db: IDBDatabase, workoutId: string, workoutExerciseId: string): Promise<void> {
   const current = (await loadWorkout(db, workoutId))?.exercises.find((e) => e.id === workoutExerciseId);
-  const position = current?.sets.length ?? 0;
+  // After a deleted set the count is one short of the highest position: use the highest position + 1.
+  const position = current ? nextSetPosition(current.sets) : 0;
   const prev = current?.sets.at(-1) ?? null;
   await putLocal(db, 'workoutSet', {
     id: newId(),
@@ -390,94 +403,29 @@ export function applyImport(db: IDBDatabase, plan: ImportPlan): Promise<ImportRe
   return inWriteOrder(() => applyImportNow(db, plan));
 }
 
+// Reads what is stored, plans the writes (pure, in lib/import-writes), then stores them in order.
 async function applyImportNow(db: IDBDatabase, plan: ImportPlan): Promise<ImportResult> {
-  // Read once; counters below track positions in memory (no re-reads per row).
   const workouts = await loadWorkouts(db);
   const knownSetKeys = await existingSetKeys(db);
-  let setsSkipped = 0;
-  const byKey = new Map(workouts.filter((w) => w.importKey).map((w) => [w.importKey as string, w]));
   // A workout the user deleted keeps its key: an import never brings it back, even from a plan made before the delete.
   const deletedKeys = new Set(
     (await readAll<SyncRecord & { importKey: string | null }>(db, 'workouts'))
       .filter((w) => w.deletedAt !== null && w.importKey !== null)
       .map((w) => w.importKey as string),
   );
-  let workoutsCreated = 0;
-  let setsAdded = 0;
-
-  for (const draft of plan.workouts) {
-    const existing = byKey.get(draft.importKey);
-    if (!existing && deletedKeys.has(draft.importKey)) {
-      setsSkipped += draft.sets.length;
-      continue;
-    }
-    const workoutId = existing?.id ?? newId();
-    if (!existing) {
-      await putLocal(db, 'workout', {
-        id: workoutId,
-        name: draft.name,
-        routineId: null,
-        status: 'finished',
-        startedAt: draft.startedAt,
-        endedAt: draft.startedAt,
-        elapsedMs: 0,
-        bodyweightKg: null,
-        notes: null,
-        importKey: draft.importKey,
-        deletedAt: null,
-        updatedAt: 0,
-      });
-      workoutsCreated++;
-    }
-
-    // Exercises are matched by name inside the workout; positions follow file order.
-    const exerciseIds = new Map<string, string>((existing?.exercises ?? []).map((e) => [e.name, e.id]));
-    const exercisePositions = new Map<string, number>((existing?.exercises ?? []).map((e) => [e.id, e.sets.length]));
-    let nextExercisePosition = existing?.exercises.length ?? 0;
-
-    for (const set of draft.sets) {
-      if (knownSetKeys.has(set.importKey)) {
-        setsSkipped++;
-        continue;
-      }
-      knownSetKeys.add(set.importKey);
-      let exerciseId = exerciseIds.get(set.exerciseName);
-      if (!exerciseId) {
-        exerciseId = newId();
-        exerciseIds.set(set.exerciseName, exerciseId);
-        exercisePositions.set(exerciseId, 0);
-        await putLocal(db, 'workoutExercise', {
-          id: exerciseId,
-          workoutId,
-          name: set.exerciseName,
-          position: nextExercisePosition++,
-          notes: null,
-          deletedAt: null,
-          updatedAt: 0,
-        });
-      }
-      const position = exercisePositions.get(exerciseId) ?? 0;
-      exercisePositions.set(exerciseId, position + 1);
-      await putLocal(db, 'workoutSet', {
-        id: newId(),
-        workoutId,
-        workoutExerciseId: exerciseId,
-        position,
-        weightKg: set.weightKg,
-        reps: set.reps,
-        distanceM: set.distanceM,
-        durationSec: set.durationSec,
-        assistance: null,
-        completed: set.completed ?? true,
-        notes: set.notes,
-        importKey: set.importKey,
-        deletedAt: null,
-        updatedAt: 0,
-      });
-      setsAdded++;
-    }
-  }
-  return { workoutsCreated, setsAdded, setsSkipped };
+  const planned = planImportWrites({
+    plan,
+    existing: workouts.map((w) => ({
+      id: w.id,
+      importKey: w.importKey,
+      exercises: w.exercises.map((e) => ({ id: e.id, name: e.name, nextSetPosition: nextSetPosition(e.sets) })),
+    })),
+    knownSetKeys,
+    deletedKeys,
+    newId,
+  });
+  for (const write of planned.writes) await putLocal(db, write.entity, write.record as SyncRecord);
+  return { workoutsCreated: planned.workoutsCreated, setsAdded: planned.setsAdded, setsSkipped: planned.setsSkipped };
 }
 
 // ---------- Backup ----------

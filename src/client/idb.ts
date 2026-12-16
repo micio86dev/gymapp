@@ -47,7 +47,7 @@ export interface DeadLetter extends OutboxEntry {
 
 export function openAppDb(name = 'gymapp'): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(name, 2);
+    const req = indexedDB.open(name, 3);
     req.onupgradeneeded = () => {
       const db = req.result;
       for (const store of DATA_STORES) {
@@ -56,6 +56,14 @@ export function openAppDb(name = 'gymapp'): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains('outbox')) db.createObjectStore('outbox', { keyPath: 'key' });
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
       if (!db.objectStoreNames.contains('deadLetters')) db.createObjectStore('deadLetters', { keyPath: 'key' });
+      // Version 3: one workout is read by its workoutId, not by scanning the whole history on every edit.
+      const upgrade = req.transaction;
+      if (upgrade) {
+        for (const store of ['workoutExercises', 'workoutSets']) {
+          const os = upgrade.objectStore(store);
+          if (!os.indexNames.contains('workoutId')) os.createIndex('workoutId', 'workoutId');
+        }
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -109,6 +117,11 @@ export function readAll<T>(db: IDBDatabase, store: string): Promise<T[]> {
 
 export function readOne<T>(db: IDBDatabase, store: string, key: string): Promise<T | undefined> {
   return runTx(db, [store], 'readonly', (tx) => req(tx.objectStore(store).get(key) as IDBRequest<T | undefined>));
+}
+
+// All rows whose indexed field equals `value` (for example one workout's exercises by workoutId).
+export function readByIndex<T>(db: IDBDatabase, store: string, index: string, value: string): Promise<T[]> {
+  return runTx(db, [store], 'readonly', (tx) => req(tx.objectStore(store).index(index).getAll(value) as IDBRequest<T[]>));
 }
 
 const nextSeq = makeSequence();

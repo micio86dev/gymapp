@@ -27,3 +27,22 @@ export function planRestoreRecord(localUpdatedAt: number | undefined, incomingUp
   if (localUpdatedAt > incomingUpdatedAt) return 'keptNewer';
   return 'apply';
 }
+
+// Rows that were not soft-deleted.
+export function alive<T extends { deletedAt: number | null }>(rows: T[]): T[] {
+  return rows.filter((r) => r.deletedAt === null);
+}
+
+// The row without its sync columns (updatedAt, deletedAt), as the views show it.
+export function stripSync<T extends object>(row: T): T {
+  const { updatedAt: _u, deletedAt: _d, ...rest } = row as T & { updatedAt?: unknown; deletedAt?: unknown };
+  void _u;
+  void _d;
+  return rest as T;
+}
+
+// The position for a new set: one after the highest live position. Live positions stay unique; a gap left by a
+// deleted set in the middle is not reused, but a deleted last set makes its position available again.
+export function nextSetPosition(sets: readonly { position: number }[]): number {
+  return sets.reduce((max, s) => Math.max(max, s.position + 1), 0);
+}

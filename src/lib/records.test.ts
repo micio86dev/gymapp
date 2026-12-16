@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeSequence, planRestoreRecord, withNullDefaults } from './records';
+import { alive, makeSequence, nextSetPosition, planRestoreRecord, stripSync, withNullDefaults } from './records';
 
 describe('withNullDefaults', () => {
   it('turns missing optional fields into null and keeps real values', () => {
@@ -51,5 +51,25 @@ describe('planRestoreRecord', () => {
   });
   it('applies an older local copy', () => {
     expect(planRestoreRecord(1, 5)).toBe('apply');
+  });
+});
+
+describe('alive and stripSync', () => {
+  it('keeps only rows that were not soft-deleted', () => {
+    expect(alive([{ id: 'a', deletedAt: null }, { id: 'b', deletedAt: 5 }]).map((r) => r.id)).toEqual(['a']);
+  });
+
+  it('removes updatedAt and deletedAt and keeps the other fields', () => {
+    expect(stripSync({ id: 'a', name: 'Row', updatedAt: 1, deletedAt: null })).toEqual({ id: 'a', name: 'Row' });
+  });
+});
+
+describe('nextSetPosition', () => {
+  it('is 0 for an exercise with no sets', () => {
+    expect(nextSetPosition([])).toBe(0);
+  });
+
+  it('is one after the highest position, so a gap is not reused', () => {
+    expect(nextSetPosition([{ position: 0 }, { position: 2 }])).toBe(3);
   });
 });
