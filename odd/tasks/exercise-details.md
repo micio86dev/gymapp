@@ -1,0 +1,21 @@
+# Exercise details: GIF / video / how-to description
+
+Objective: every exercise shows a detail (media + description) from routines and during a workout, content stored in the database.
+Branch `feature/exercise-details`, merged `--no-ff` into `main`; push to `origin/main` deploys on Railway. Delivery: single merge (user asked). Runner: `npm test`, `npm run typecheck`, `npm run build`. Forecast: ~700 authored lines, a large share is seed text.
+
+## Specs
+- S1: "Sia nelle schede che durante un allenamento devo poter vedere una gif e/o un mini video YouTube anche reel che mi mostri ogni esercizio."
+- S2: "Come un dettaglio dell' esercizio con anche una descrizione di come farlo bene."
+- S3: "Fai contenuti sempre dinamici in database, puoi usare migrazioni e seeders se necessario."
+- S4: "Quando completi mergia tutto con Git flow sempre, testa in locale e Deploya in produzione."
+- Assumptions: content is editable in the app; seeded content covers the catalog and shipped routines; other names get an empty detail to fill in.
+
+## Tasks
+- [ ] T1 (S3): table, migration, synced entity (server + IndexedDB, cursor reset on upgrade), backup restore. inline
+- [ ] T2 (S1, S2, S3): seeder with descriptions (it/en/es) and verified videos. inline
+- [ ] T3 (S1, S2): detail sheet UI in routines and workout, with editing. inline
+- [ ] T4 (S4): local browser test, independent verification, merge, deploy, production check. inline + verifier
+
+## Log
+- L1 (2026-12-16): "Sia nelle schede che durante un allenamento devo poter vedere una gif e/o un mini video YouTube anche reel che mi mostri ogni esercizio. Come un dettaglio dell' esercizio con anche una descrizione di come farlo bene. Fai contenuti sempre dinamici in database, puoi usare migrazioni e seeders se necessario. Ds mettere tutto poi in prod. Quando completi mergia tutto con Git flow sempre, testa in locale e Deploya in produzione."
+- Route: inline; no parallel units (all depend on T1).

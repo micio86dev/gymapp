@@ -100,6 +100,21 @@ export const workoutSets = sqliteTable(
   ],
 );
 
+// How to perform an exercise: description per language plus an optional video and GIF link.
+// Matched to routines and workouts by exercise name (and aliases), not by foreign key.
+export const exerciseDetails = sqliteTable('exercise_details', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  aliases: text('aliases', { mode: 'json' }).$type<string[]>().notNull(),
+  descriptionEn: text('description_en'),
+  descriptionIt: text('description_it'),
+  descriptionEs: text('description_es'),
+  videoUrl: text('video_url'),
+  gifUrl: text('gif_url'),
+  updatedAt: integer('updated_at').notNull(),
+  deletedAt: integer('deleted_at'),
+});
+
 // Single-user app: one row per API token (Muse) and per browser session.
 export const apiTokens = sqliteTable('api_tokens', {
   id: text('id').primaryKey(),

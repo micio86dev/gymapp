@@ -3,12 +3,14 @@ import type { ZodError } from 'zod';
 import type { Db } from '../db/client';
 import * as t from '../db/schema';
 import {
+  exerciseDetailSchema,
   routineExerciseSchema,
   routineSchema,
   workoutExerciseSchema,
   workoutSchema,
   workoutSetSchema,
   type EntityName,
+  type ExerciseDetailRecord,
   type RoutineExerciseRecord,
   type RoutineRecord,
   type WorkoutExerciseRecord,
@@ -93,6 +95,14 @@ function upsertWorkoutSet(db: Db, r: WorkoutSetRecord): Outcome {
   return 'applied';
 }
 
+function upsertExerciseDetail(db: Db, r: ExerciseDetailRecord): Outcome {
+  const stored = db.select({ updatedAt: t.exerciseDetails.updatedAt }).from(t.exerciseDetails).where(eq(t.exerciseDetails.id, r.id)).get();
+  if (!keepsIncoming(stored?.updatedAt, r.updatedAt)) return 'ignored';
+  if (stored) db.update(t.exerciseDetails).set(r).where(eq(t.exerciseDetails.id, r.id)).run();
+  else db.insert(t.exerciseDetails).values(r).run();
+  return 'applied';
+}
+
 function toResult<T extends { id: string }>(
   parsed: Parsed<T>,
   write: (record: T) => Outcome,
@@ -117,6 +127,8 @@ export function writeRecord(db: Db, entity: EntityName, input: unknown): WriteRe
       return toResult(workoutExerciseSchema.safeParse(input), (r) => upsertWorkoutExercise(db, r));
     case 'workoutSet':
       return toResult(workoutSetSchema.safeParse(input), (r) => upsertWorkoutSet(db, r));
+    case 'exerciseDetail':
+      return toResult(exerciseDetailSchema.safeParse(input), (r) => upsertExerciseDetail(db, r));
     default:
       // An entity the server does not know is refused as one invalid record, never as a thrown error.
       return { status: 'invalid', id: '', error: 'unknown entity' };
@@ -152,6 +164,8 @@ export function tombstone(db: Db, entity: EntityName, id: string, now: number): 
         return db.update(t.workouts).set({ deletedAt: now, updatedAt: now }).where(and(eq(t.workouts.id, id), isNull(t.workouts.deletedAt))).run().changes;
       case 'workoutExercise':
         return db.update(t.workoutExercises).set({ deletedAt: now, updatedAt: now }).where(and(eq(t.workoutExercises.id, id), isNull(t.workoutExercises.deletedAt))).run().changes;
+      case 'exerciseDetail':
+        return db.update(t.exerciseDetails).set({ deletedAt: now, updatedAt: now }).where(and(eq(t.exerciseDetails.id, id), isNull(t.exerciseDetails.deletedAt))).run().changes;
       case 'workoutSet':
         return db.update(t.workoutSets).set({ deletedAt: now, updatedAt: now }).where(and(eq(t.workoutSets.id, id), isNull(t.workoutSets.deletedAt))).run().changes;
     }
@@ -166,6 +180,7 @@ export function pullSince(db: Db, since: number): Record<EntityName, unknown[]> 
     routineExercise: db.select().from(t.routineExercises).where(gt(t.routineExercises.updatedAt, since)).all(),
     workout: db.select().from(t.workouts).where(gt(t.workouts.updatedAt, since)).all(),
     workoutExercise: db.select().from(t.workoutExercises).where(gt(t.workoutExercises.updatedAt, since)).all(),
+    exerciseDetail: db.select().from(t.exerciseDetails).where(gt(t.exerciseDetails.updatedAt, since)).all(),
     workoutSet: db.select().from(t.workoutSets).where(gt(t.workoutSets.updatedAt, since)).all(),
   };
 }

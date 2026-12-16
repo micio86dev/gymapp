@@ -461,7 +461,7 @@ async function applyImportNow(db: IDBDatabase, plan: ImportPlan): Promise<Import
 
 // Full JSON backup of every local record, including soft-deleted ones.
 export async function exportJson(db: IDBDatabase): Promise<string> {
-  const stores = ['routines', 'routineExercises', 'workouts', 'workoutExercises', 'workoutSets'] as const;
+  const stores = ['routines', 'routineExercises', 'workouts', 'workoutExercises', 'workoutSets', 'exerciseDetails'] as const;
   const data: Record<string, unknown[]> = {};
   for (const s of stores) data[s] = await readAll(db, s);
   return JSON.stringify({ format: 'gymapp-backup', version: 1, exportedAt: Date.now(), data }, null, 2);
@@ -492,6 +492,7 @@ export async function restoreJson(db: IDBDatabase, text: string): Promise<Restor
     ['workouts', 'workout'],
     ['workoutExercises', 'workoutExercise'],
     ['workoutSets', 'workoutSet'],
+    ['exerciseDetails', 'exerciseDetail'],
   ];
   const result: RestoreResult = { applied: 0, duplicates: 0, keptNewer: 0, invalid: 0 };
   for (const [store, entity] of map) {

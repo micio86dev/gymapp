@@ -5,7 +5,7 @@ import { makeSequence, withNullDefaults } from '../lib/records';
 // Every local write updates the record and enqueues it in the outbox in ONE transaction,
 // so a refresh, crash or offline period can never leave a change applied but unqueued.
 
-export type EntityName = 'routine' | 'routineExercise' | 'workout' | 'workoutExercise' | 'workoutSet';
+export type EntityName = 'routine' | 'routineExercise' | 'workout' | 'workoutExercise' | 'workoutSet' | 'exerciseDetail';
 
 export const ENTITY_STORE: Record<EntityName, string> = {
   routine: 'routines',
@@ -13,6 +13,7 @@ export const ENTITY_STORE: Record<EntityName, string> = {
   workout: 'workouts',
   workoutExercise: 'workoutExercises',
   workoutSet: 'workoutSets',
+  exerciseDetail: 'exerciseDetails',
 };
 
 export const DATA_STORES = Object.values(ENTITY_STORE);
@@ -47,8 +48,8 @@ export interface DeadLetter extends OutboxEntry {
 
 export function openAppDb(name = 'gymapp'): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(name, 3);
-    req.onupgradeneeded = () => {
+    const req = indexedDB.open(name, 4);
+    req.onupgradeneeded = (event) => {
       const db = req.result;
       for (const store of DATA_STORES) {
         if (!db.objectStoreNames.contains(store)) db.createObjectStore(store, { keyPath: 'id' });
@@ -59,6 +60,9 @@ export function openAppDb(name = 'gymapp'): Promise<IDBDatabase> {
       // Version 3: one workout is read by its workoutId, not by scanning the whole history on every edit.
       const upgrade = req.transaction;
       if (upgrade) {
+        // Version 4: exercise details. An older app version may have moved the cursor past rows it could not store,
+        // so the next pull starts from the beginning (applying a record twice is harmless).
+        if (event.oldVersion > 0 && event.oldVersion < 4) upgrade.objectStore('meta').delete('cursor');
         for (const store of ['workoutExercises', 'workoutSets']) {
           const os = upgrade.objectStore(store);
           if (!os.indexNames.contains('workoutId')) os.createIndex('workoutId', 'workoutId');
