@@ -8,14 +8,18 @@ Branch `feature/exercise-details`, merged `--no-ff` into `main`; push to `origin
 - S2: "Come un dettaglio dell' esercizio con anche una descrizione di come farlo bene."
 - S3: "Fai contenuti sempre dinamici in database, puoi usare migrazioni e seeders se necessario."
 - S4: "Quando completi mergia tutto con Git flow sempre, testa in locale e Deploya in produzione."
+- S5: "Molto belle le statistiche però non vedo l' andamento per ogni gruppo muscolare. Un grafico per gruppo muscolare senza selettore singolo gruppo sarebbe ottimo mostrarlo prima della lista allenamenti fatti"
 - Assumptions: content is editable in the app; seeded content covers the catalog and shipped routines; other names get an empty detail to fill in.
 
 ## Tasks
-- [ ] T1 (S3): table, migration, synced entity (server + IndexedDB, cursor reset on upgrade), backup restore. inline
-- [ ] T2 (S1, S2, S3): seeder with descriptions (it/en/es) and verified videos. inline
-- [ ] T3 (S1, S2): detail sheet UI in routines and workout, with editing. inline
+- [x] T1 (S3): table, migration, synced entity (server + IndexedDB, cursor reset on upgrade), backup restore. inline, 390486c
+- [x] T2 (S1, S2, S3): seeder with descriptions (it/en/es) and verified videos. inline, 71d4059
+- [x] T3 (S1, S2, S5): detail sheet UI in routines and workout, with editing; full chart per muscle group. inline
 - [ ] T4 (S4): local browser test, independent verification, merge, deploy, production check. inline + verifier
 
 ## Log
 - L1 (2026-12-16): "Sia nelle schede che durante un allenamento devo poter vedere una gif e/o un mini video YouTube anche reel che mi mostri ogni esercizio. Come un dettaglio dell' esercizio con anche una descrizione di come farlo bene. Fai contenuti sempre dinamici in database, puoi usare migrazioni e seeders se necessario. Ds mettere tutto poi in prod. Quando completi mergia tutto con Git flow sempre, testa in locale e Deploya in produzione."
 - Route: inline; no parallel units (all depend on T1).
+- L2 (2026-12-16): "Molto belle le statistiche però non vedo l' andamento per ogni gruppo muscolare. Un grafico per gruppo muscolare senza selettore singolo gruppo sarebbe ottimo mostrarlo prima della lista allenamenti fatti"
+- Finding: per-group charts already existed as 48px bars with no dates or values; replaced with full-width charts. The routine list users see is the home page; /routines without params redirects.
+- Evidence: 524 tests, typecheck clean, production build driven in Chromium (home list, editor, workout, edit reaching SQLite, offline description, offline video message), history screenshot with synthetic data.
