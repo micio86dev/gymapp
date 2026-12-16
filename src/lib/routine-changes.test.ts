@@ -14,7 +14,7 @@ describe('planRoutineChanges', () => {
       { name: 'Pull-ups', restSeconds: 180 },
       { name: 'Push-ups', restSeconds: null },
     ]);
-    expect(changes).toEqual({ added: [], restChanged: [] });
+    expect(changes).toEqual({ added: [], restChanged: [], replaced: [] });
   });
 
   it('reports a rest changed for a routine exercise', () => {
@@ -56,6 +56,60 @@ describe('planRoutineChanges', () => {
 
   it('does not report routine exercises missing from the workout (no removal offered)', () => {
     const changes = planRoutineChanges(routine, []);
-    expect(changes).toEqual({ added: [], restChanged: [] });
+    expect(changes).toEqual({ added: [], restChanged: [], replaced: [] });
+  });
+
+  it('reports a swapped exercise as a replacement, not as an added exercise', () => {
+    const changes = planRoutineChanges(
+      routine,
+      [{ id: 'w1', name: 'Chin-ups', restSeconds: 180 }],
+      [{ workoutExerciseId: 'w1', routineExerciseId: 'r1', name: 'Chin-ups' }],
+    );
+    expect(changes).toEqual({
+      added: [],
+      restChanged: [],
+      replaced: [{ routineExerciseId: 'r1', from: 'Pull-ups', to: 'Chin-ups' }],
+    });
+  });
+
+  it('plans the rest of a swapped exercise too, under its new name', () => {
+    const changes = planRoutineChanges(
+      routine,
+      [{ id: 'w1', name: 'Chin-ups', restSeconds: 90 }],
+      [{ workoutExerciseId: 'w1', routineExerciseId: 'r1', name: 'Chin-ups' }],
+    );
+    expect(changes.replaced).toHaveLength(1);
+    expect(changes.restChanged).toEqual([{ routineExerciseId: 'r1', name: 'Chin-ups', from: 180, to: 90 }]);
+  });
+
+  it('a swap back to the routine name plans no replacement', () => {
+    const changes = planRoutineChanges(
+      routine,
+      [{ id: 'w1', name: 'Pull-ups', restSeconds: 180 }],
+      [{ workoutExerciseId: 'w1', routineExerciseId: 'r1', name: 'Pull-ups' }],
+    );
+    expect(changes).toEqual({ added: [], restChanged: [], replaced: [] });
+  });
+
+  it('a swap whose routine exercise no longer exists is ignored', () => {
+    const changes = planRoutineChanges(
+      routine,
+      [{ id: 'w1', name: 'Chin-ups', restSeconds: 180 }],
+      [{ workoutExerciseId: 'w1', routineExerciseId: 'gone', name: 'Chin-ups' }],
+    );
+    expect(changes).toEqual({ added: [], restChanged: [], replaced: [] });
+  });
+
+  it('a swapped exercise never also counts as a name match of its old routine exercise', () => {
+    const changes = planRoutineChanges(
+      routine,
+      [
+        { id: 'w1', name: 'Chin-ups', restSeconds: 180 },
+        { id: 'w2', name: 'Pull-ups', restSeconds: 90 },
+      ],
+      [{ workoutExerciseId: 'w1', routineExerciseId: 'r1', name: 'Chin-ups' }],
+    );
+    expect(changes.replaced).toEqual([{ routineExerciseId: 'r1', from: 'Pull-ups', to: 'Chin-ups' }]);
+    expect(changes.restChanged).toEqual([]);
   });
 });
