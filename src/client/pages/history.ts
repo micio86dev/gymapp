@@ -7,6 +7,8 @@ import {
   compareToRoutine,
   completionPct,
   overviewSeries,
+  progressSeries,
+  type GroupProgress,
   OVERVIEW_METRICS,
   OVERVIEW_PERIODS,
   type OverviewMetric,
@@ -68,8 +70,8 @@ function setText(set: HistorySet): string {
   return `${set.weightKg !== null ? formatKg(set.weightKg) + t('common.times') : ''}${amount}`;
 }
 
-// Bar chart as inline SVG. All charts of one view can share `max`, so their heights are comparable.
-function bars(values: number[], max: number, mini: boolean, onPick?: (index: number) => void): SVGElement {
+// Bar chart as inline SVG, scaled to `max`.
+function bars(values: number[], max: number, onPick?: (index: number) => void): SVGElement {
   const slot = 10;
   const height = 100;
   const svg = svgEl('svg', {
@@ -77,7 +79,7 @@ function bars(values: number[], max: number, mini: boolean, onPick?: (index: num
     preserveAspectRatio: 'none',
     role: 'img',
     'aria-label': t('history.chartLabel'),
-    class: mini ? 'bars mini' : 'bars',
+    class: 'bars',
   });
   const rects = values.map((value) => {
     const size = value > 0 ? Math.max(2, (value / max) * height) : 0;
@@ -102,12 +104,29 @@ function bars(values: number[], max: number, mini: boolean, onPick?: (index: num
   return svg;
 }
 
-// Training trend: the total as one chart, then one small chart per muscle group on a shared scale.
+// Improvement per muscle group: one line per group, with the latest change against the starting point.
+function progressCards(finished: WorkoutRow[], period: OverviewPeriod): HTMLElement[] {
+  const groups = progressSeries(finished, period, Date.now());
+  if (groups.length === 0) return [h('p', { class: 'muted' }, t('history.progress.empty'))];
+  const card = (g: GroupProgress): HTMLElement => {
+    const latest = g.points[g.points.length - 1].pct;
+    return h(
+      'section',
+      { class: 'card group-chart' },
+      h('div', { class: 'group-head' }, groupThumb(g.group, 44), h('span', {}, t(`group.${g.group}`)), h('div', {}, deltaBadge(latest, signed(latest)))),
+      chart(g.points.map((p) => ({ x: p.start, y: p.pct }))),
+    );
+  };
+  return [h('p', { class: 'muted' }, t('history.progress.hint')), h('h2', { class: 'section' }, t('history.byGroup')), ...groups.map(card)];
+}
+
+// Training trend: the total as one chart, then one full chart per muscle group, each on its own scale so the trend
+// of a lightly trained group is as readable as the others.
 function overviewSection(finished: WorkoutRow[]): HTMLElement {
   const metricSelect = h(
     'select',
     { 'aria-label': t('history.metric') },
-    OVERVIEW_METRICS.map((m) => h('option', { value: m }, t(`history.overview.metric.${m}`))),
+    (['progress', ...OVERVIEW_METRICS] as const).map((m) => h('option', { value: m }, t(`history.overview.metric.${m}`))),
   );
   const periodSelect = h(
     'select',
@@ -120,6 +139,10 @@ function overviewSection(finished: WorkoutRow[]): HTMLElement {
   const paint = (): void => {
     const metric: OverviewMetric = OVERVIEW_METRICS.find((m) => m === metricSelect.value) ?? 'sets';
     const period: OverviewPeriod = OVERVIEW_PERIODS.find((p) => p === periodSelect.value) ?? 'months';
+    if (metricSelect.value === 'progress') {
+      body.replaceChildren(...progressCards(finished, period));
+      return;
+    }
     const series = overviewSeries(finished, period, metric, Date.now());
     if (series.groups.length === 0) {
       body.replaceChildren(h('p', { class: 'muted' }, t('history.overview.empty')));
@@ -132,26 +155,32 @@ function overviewSection(finished: WorkoutRow[]): HTMLElement {
         : new Intl.DateTimeFormat(t('date.locale'), { month: 'long', year: 'numeric' }).format(start);
     const when = h('span', {});
     const value = h('strong', {});
-    const total = bars(series.total, Math.max(...series.total), false, (i) => {
+    const total = bars(series.total, Math.max(...series.total), (i) => {
       when.textContent = bucketLabel(series.starts[i]);
       value.textContent = amount(series.total[i]);
     });
-    const groupMax = Math.max(...series.groups.flatMap((g) => g.values));
+    const axisLabel = (start: number): string =>
+      new Intl.DateTimeFormat(t('date.locale'), period === 'weeks' ? { day: 'numeric', month: 'short' } : { month: 'short', year: '2-digit' }).format(start);
+    const groupCard = (g: (typeof series.groups)[number]): HTMLElement => {
+      const groupWhen = h('span', {});
+      const groupValue = h('strong', {});
+      const groupBars = bars(g.values, Math.max(...g.values), (i) => {
+        groupWhen.textContent = bucketLabel(series.starts[i]);
+        groupValue.textContent = amount(g.values[i]);
+      });
+      return h(
+        'section',
+        { class: 'card group-chart' },
+        h('div', { class: 'group-head' }, groupThumb(g.group, 44), h('span', {}, t(`group.${g.group}`)), h('strong', {}, amount(g.values.reduce((a, b) => a + b, 0)))),
+        h('div', { class: 'readout' }, groupWhen, groupValue),
+        groupBars,
+        h('div', { class: 'readout bars-axis' }, h('span', {}, axisLabel(series.starts[0])), h('span', {}, axisLabel(series.starts[series.starts.length - 1]))),
+      );
+    };
     body.replaceChildren(
       h('section', { class: 'card' }, h('div', { class: 'readout' }, when, value), total),
       h('h2', { class: 'section' }, t('history.byGroup')),
-      h(
-        'div',
-        { class: 'group-grid' },
-        series.groups.map((g) =>
-          h(
-            'section',
-            { class: 'card' },
-            h('div', { class: 'group-head' }, groupThumb(g.group, 44), h('span', {}, t(`group.${g.group}`)), h('strong', {}, amount(g.values.reduce((a, b) => a + b, 0)))),
-            bars(g.values, groupMax, true),
-          ),
-        ),
-      ),
+      h('div', { class: 'stack' }, series.groups.map(groupCard)),
     );
   };
 

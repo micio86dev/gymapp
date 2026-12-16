@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EXERCISE_KINDS } from './exercise-kind';
+import { isHttpsUrl, parseVideoUrl } from './exercise-details';
 
 // Shared between server (validation) and client (sync payloads).
 // Every record carries a client-generated UUID, updatedAt (epoch ms) and deletedAt (epoch ms | null).
@@ -69,7 +70,21 @@ export const workoutSetSchema = z.object({
   importKey: z.string().max(300).nullable(),
 });
 
+const description = z.string().max(4000).nullable();
+
+export const exerciseDetailSchema = z.object({
+  ...sync,
+  name: z.string().trim().min(1).max(120),
+  aliases: z.array(z.string().trim().min(1).max(120)).max(50),
+  descriptionEn: description,
+  descriptionIt: description,
+  descriptionEs: description,
+  videoUrl: z.string().max(500).refine((v) => parseVideoUrl(v) !== null, 'unsupported video link').nullable(),
+  gifUrl: z.string().max(500).refine(isHttpsUrl, 'must be an https link').nullable(),
+});
+
 export const ENTITY_SCHEMAS = {
+  exerciseDetail: exerciseDetailSchema,
   routine: routineSchema,
   routineExercise: routineExerciseSchema,
   workout: workoutSchema,
@@ -100,6 +115,7 @@ export type RoutineExerciseRecord = z.infer<typeof routineExerciseSchema>;
 export type WorkoutRecord = z.infer<typeof workoutSchema>;
 export type WorkoutExerciseRecord = z.infer<typeof workoutExerciseSchema>;
 export type WorkoutSetRecord = z.infer<typeof workoutSetSchema>;
+export type ExerciseDetailRecord = z.infer<typeof exerciseDetailSchema>;
 
 // ---------- API request and response shapes (validated, never cast) ----------
 

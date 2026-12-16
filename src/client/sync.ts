@@ -36,7 +36,7 @@ const BATCH_SIZE = 100;
 // Statuses that mean the request itself is refused (bad body or record). Retrying the same body cannot help,
 // so the batch is split until the offending record is isolated.
 const REFUSED_STATUSES = new Set([400, 413, 422]);
-const ENTITIES: EntityName[] = ['routine', 'routineExercise', 'workout', 'workoutExercise', 'workoutSet'];
+const ENTITIES: EntityName[] = ['routine', 'routineExercise', 'workout', 'workoutExercise', 'workoutSet', 'exerciseDetail'];
 
 export { backoffDelay };
 

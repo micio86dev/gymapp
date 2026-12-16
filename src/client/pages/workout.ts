@@ -3,6 +3,7 @@ import { h, byId, toast } from '../dom';
 import { keepScreenOnDuringWorkout } from '../wake-lock';
 import { togglePref, type AlertPrefs } from '../../lib/alert-prefs';
 import { artFor } from '../../lib/exercise-art';
+import { openExerciseDetail } from '../exercise-detail-sheet';
 import { lastCompletedSet, nextPendingExercise, previousSetFor } from '../../lib/workout-assist';
 import { exerciseKey, resolveTypedName } from '../../lib/exercise-names';
 import { isAlreadyIn } from '../../lib/exercise-availability';
@@ -278,6 +279,7 @@ export async function mountWorkout(): Promise<void> {
         h('h3', {}, ex.name),
       ),
       exerciseMeta(ex),
+      h('button', { class: 'btn secondary block', type: 'button', onclick: () => void openExerciseDetail(db, engine, ex.name) }, t('detail.open')),
       h('button', { class: 'btn secondary block', type: 'button', onclick: () => void openReplace(ex) }, t('exercise.replace')),
       h('label', { class: 'inline exercise-rest' }, t('workout.exerciseRest') + ' ', exerciseRestInput(ex)),
       h('label', { class: 'inline exercise-kind' }, t('exercise.kind') + ' ', exerciseKindSelect(ex)),

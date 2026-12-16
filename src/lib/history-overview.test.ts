@@ -4,6 +4,7 @@ import {
   completionPct,
   overviewSeries,
   parseTargetRange,
+  progressSeries,
   type OverviewWorkout,
   type TargetExercise,
 } from './history-overview';
@@ -151,5 +152,41 @@ describe('compareToRoutine', () => {
     expect(compareToRoutine([press(set())], null).overallPct).toBeNull();
     expect(compareToRoutine([press(set({ completed: false }))], [target()]).overallPct).toBeNull();
     expect(compareToRoutine([press(set())], [target({ targetReps: 'max' })]).overallPct).toBeNull();
+  });
+});
+
+describe('progressSeries', () => {
+  const now = new Date(2026, 11, 16, 12).getTime();
+  const oct = new Date(2026, 9, 5);
+  const nov = new Date(2026, 10, 5);
+  const dec = new Date(2026, 11, 5);
+  const month = (m: number) => new Date(2026, m, 1).getTime();
+  const of = (name: string, ...sets: SetLike[]) => ({ name, sets });
+
+  it('compares the best estimated 1RM of each period with the first one', () => {
+    const groups = progressSeries([workout(oct, [press(set())]), workout(dec, [press(set({ weightKg: 55 }), set({ weightKg: 40 }))])], 'months', now);
+    expect(groups).toEqual([{ group: 'chest', points: [{ start: month(9), pct: 0 }, { start: month(11), pct: 10 }] }]);
+  });
+  it('more reps at the same weight is an improvement, more sets is not', () => {
+    const reps = progressSeries([workout(oct, [press(set({ reps: 6 }))]), workout(nov, [press(set({ reps: 12 }))])], 'months', now);
+    expect(reps[0].points[1].pct).toBe(17);
+    const sets = progressSeries([workout(oct, [press(set())]), workout(nov, [press(set(), set(), set())])], 'months', now);
+    expect(sets[0].points[1].pct).toBe(0);
+  });
+  it('averages the exercises of a group, each against its own start', () => {
+    const fly = (kg: number) => of('Cable fly', set({ weightKg: kg }));
+    const groups = progressSeries([workout(oct, [press(set()), fly(10)]), workout(nov, [press(set({ weightKg: 60 })), fly(10)])], 'months', now);
+    expect(groups[0].points[1].pct).toBe(10);
+  });
+  it('uses reps for bodyweight exercises and seconds for timed ones', () => {
+    const pull = (reps: number) => of('Pull-ups', set({ weightKg: null, reps }));
+    const plank = (sec: number) => ({ name: 'Plank', kind: 'time' as const, sets: [set({ weightKg: null, reps: null, durationSec: sec })] });
+    const groups = progressSeries([workout(oct, [pull(4), plank(30)]), workout(nov, [pull(6), plank(45)])], 'months', now);
+    expect(groups.map((g) => [g.group, g.points[1].pct])).toEqual([['back', 50], ['core', 50]]);
+  });
+  it('ignores assisted or unfinished sets, active workouts and exercises seen in a single period', () => {
+    expect(progressSeries([workout(oct, [press(set())]), workout(nov, [press(set({ assistance: 'green' }), set({ completed: false }))])], 'months', now)).toEqual([]);
+    expect(progressSeries([workout(oct, [press(set())]), workout(nov, [press(set())], 'active')], 'months', now)).toEqual([]);
+    expect(progressSeries([workout(oct, [press(set())]), workout(oct, [press(set({ weightKg: 80 }))])], 'months', now)).toEqual([]);
   });
 });

@@ -36,6 +36,13 @@
       "when": 1797441987903,
       "tag": "0004_lying_smasher",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797458128435,
+      "tag": "0005_far_gauntlet",
+      "breakpoints": true
     }
   ]
 }

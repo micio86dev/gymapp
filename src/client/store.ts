@@ -4,7 +4,8 @@
 import type { ExerciseKind } from '../lib/exercise-kind';
 import { putLocal, putLocalMany, readAll, readByIndex, readOne, ENTITY_STORE, type EntityName, type SyncRecord } from './idb';
 import { t } from './i18n';
-import { backupSchema, ENTITY_SCHEMAS } from '../lib/schemas';
+import { backupSchema, ENTITY_SCHEMAS, type ExerciseDetailRecord } from '../lib/schemas';
+import { findDetail } from '../lib/exercise-details';
 import { alive, nextSetPosition, planRestoreRecord, stripSync } from '../lib/records';
 import { planImportWrites } from '../lib/import-writes';
 import { startWorkoutRecords } from '../lib/workout-plan';
@@ -461,7 +462,7 @@ async function applyImportNow(db: IDBDatabase, plan: ImportPlan): Promise<Import
 
 // Full JSON backup of every local record, including soft-deleted ones.
 export async function exportJson(db: IDBDatabase): Promise<string> {
-  const stores = ['routines', 'routineExercises', 'workouts', 'workoutExercises', 'workoutSets'] as const;
+  const stores = ['routines', 'routineExercises', 'workouts', 'workoutExercises', 'workoutSets', 'exerciseDetails'] as const;
   const data: Record<string, unknown[]> = {};
   for (const s of stores) data[s] = await readAll(db, s);
   return JSON.stringify({ format: 'gymapp-backup', version: 1, exportedAt: Date.now(), data }, null, 2);
@@ -492,6 +493,7 @@ export async function restoreJson(db: IDBDatabase, text: string): Promise<Restor
     ['workouts', 'workout'],
     ['workoutExercises', 'workoutExercise'],
     ['workoutSets', 'workoutSet'],
+    ['exerciseDetails', 'exerciseDetail'],
   ];
   const result: RestoreResult = { applied: 0, duplicates: 0, keptNewer: 0, invalid: 0 };
   for (const [store, entity] of map) {
@@ -518,4 +520,31 @@ export async function restoreJson(db: IDBDatabase, text: string): Promise<Restor
     }
   }
   return result;
+}
+
+// ---------- Exercise details (description, video, GIF) ----------
+
+export async function loadExerciseDetails(db: IDBDatabase): Promise<ExerciseDetailRecord[]> {
+  return alive(await readAll<ExerciseDetailRecord & SyncRecord>(db, 'exerciseDetails'));
+}
+
+export interface ExerciseDetailPatch {
+  // The text for one language; the other languages are left as they are.
+  description?: [locale: 'en' | 'it' | 'es', text: string | null];
+  videoUrl?: string | null;
+  gifUrl?: string | null;
+}
+
+const DESCRIPTION_FIELDS = { en: 'descriptionEn', it: 'descriptionIt', es: 'descriptionEs' } as const;
+
+// Updates the detail shown for this exercise name, or creates one when the name has none yet.
+export async function saveExerciseDetail(db: IDBDatabase, name: string, patch: ExerciseDetailPatch): Promise<void> {
+  const current = findDetail(name, await loadExerciseDetails(db));
+  const { description, ...links } = patch;
+  await putLocal(db, 'exerciseDetail', {
+    ...(current ?? { id: newId(), name, aliases: [], descriptionEn: null, descriptionIt: null, descriptionEs: null, videoUrl: null, gifUrl: null, deletedAt: null }),
+    ...links,
+    ...(description ? { [DESCRIPTION_FIELDS[description[0]]]: description[1] } : {}),
+    updatedAt: 0,
+  } as SyncRecord);
 }

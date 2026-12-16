@@ -291,14 +291,13 @@ input, select, textarea, img, svg { max-width: 100%; min-width: 0; }
 
 /* History: trend bars, muscle-group small multiples, workout list and detail. */
 .bars { display: block; width: 100%; height: 120px; touch-action: pan-y; }
-.bars.mini { height: 48px; }
 .bars rect { fill: var(--accent); opacity: 0.6; }
 .bars rect.on { opacity: 1; }
 .bars line { stroke: var(--surface-2); }
 .readout { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); }
 .readout strong { color: var(--text); font-variant-numeric: tabular-nums; }
-.group-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.group-grid .card { padding: 10px; gap: 6px; }
+.group-chart .bars { height: 96px; }
+.bars-axis { font-size: 12px; }
 .workout-link { color: inherit; text-decoration: none; min-height: var(--target); }
 .badge { padding: 4px 10px; border-radius: 999px; background: var(--bg); font-size: 14px; font-variant-numeric: tabular-nums; }
 .badge.up { color: var(--accent); }
@@ -316,3 +315,14 @@ input, select, textarea, img, svg { max-width: 100%; min-width: 0; }
 .group-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 8px; align-items: center; font-size: 14px; color: var(--muted); }
 .group-head img { grid-row: span 2; }
 .group-head strong { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* Exercise detail: video, GIF or drawing, and the how-to text. */
+.detail-body { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 560px; margin: 0 auto; }
+.detail-body textarea, .detail-body input { width: 100%; min-height: var(--target); }
+.detail-video { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; background: var(--surface); overflow: hidden; }
+.detail-video.instagram { aspect-ratio: 4 / 5; }
+.detail-video iframe { width: 100%; height: 100%; border: 0; }
+.detail-art { display: block; width: auto; max-width: 100%; max-height: 260px; margin: 0 auto; border-radius: 14px; background: #52525b; }
+.detail-text { margin: 0; white-space: pre-line; line-height: 1.5; }
+.exercise-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn.exercise-link { min-height: var(--target); justify-content: flex-start; text-align: left; font-size: 15px; }

@@ -7,6 +7,7 @@ import { isAlreadyIn } from '../../lib/exercise-availability';
 import { duplicateItem, moveItem, parseBand, parseRestSeconds, parseSuggestedWeight, parseTargetSets } from '../../lib/routine-drafts';
 import { EXERCISE_KINDS, parseKind, resolveKind } from '../../lib/exercise-kind';
 import { openExerciseSheet, type SheetPick } from '../exercise-sheet';
+import { openExerciseDetail } from '../exercise-detail-sheet';
 import { ValidationError } from '../idb';
 import {
   deleteRoutine,
@@ -217,6 +218,7 @@ export async function mountRoutines(): Promise<void> {
               h('button', { class: 'btn secondary', type: 'button', disabled: i === 0, onclick: () => move(i, -1), 'aria-label': t('routines.moveUp') }, t('glyph.up')),
               h('button', { class: 'btn secondary', type: 'button', disabled: i === drafts.length - 1, onclick: () => move(i, 1), 'aria-label': t('routines.moveDown') }, t('glyph.down')),
               h('button', { class: 'btn secondary', type: 'button', onclick: () => duplicate(i), 'aria-label': t('routines.duplicateExercise') }, t('routines.duplicateExercise')),
+              h('button', { class: 'btn secondary', type: 'button', onclick: () => void openExerciseDetail(db, engine, d.name) }, t('detail.open')),
               h('button', { class: 'btn secondary', type: 'button', onclick: () => void replaceAt(i) }, t('exercise.replace')),
               h('button', { class: 'btn danger', type: 'button', onclick: () => { drafts.splice(i, 1); paint(); }, 'aria-label': t('routines.removeExercise') }, t('glyph.remove')),
             ),

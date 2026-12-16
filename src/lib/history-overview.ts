@@ -4,6 +4,7 @@ import { groupFor, type MuscleGroup } from './exercise-art';
 import { MUSCLE_GROUP_ORDER } from './exercise-groups';
 import { resolveKind, setSeconds, type ExerciseKind } from './exercise-kind';
 import { exerciseKey } from './exercise-names';
+import { estimated1RM } from './progression';
 
 interface SetLike {
   weightKg: number | null;
@@ -146,4 +147,60 @@ export function compareToRoutine(exercises: ExerciseLike[], routine: TargetExerc
     byKey.set(key, Math.round(pct) || 0);
   }
   return { overallPct: raw.length > 0 ? Math.round(mean(raw)) || 0 : null, byKey };
+}
+
+// ---------- Improvement per muscle group ----------
+
+export interface GroupProgress {
+  group: MuscleGroup;
+  // One point per period with data, oldest first: average change against each exercise's first period, in percent.
+  points: Array<{ start: number; pct: number }>;
+}
+
+// What "stronger" means for one set: estimated 1RM when weighted, otherwise reps, or seconds for a timed exercise.
+// Assisted sets are left out, because the help changes from set to set.
+function strengthOf(exercise: ExerciseLike, set: SetLike): { measure: string; value: number } | null {
+  if (!set.completed || set.assistance) return null;
+  if (resolveKind(exercise.kind, exercise.name) === 'time') {
+    const seconds = setSeconds({ reps: set.reps, durationSec: set.durationSec ?? null });
+    return seconds ? { measure: 'seconds', value: seconds } : null;
+  }
+  if (!set.reps || set.reps <= 0) return null;
+  return set.weightKg ? { measure: '1rm', value: estimated1RM(set.weightKg, set.reps) } : { measure: 'reps', value: set.reps };
+}
+
+// Volume grows with the number of sets, so it cannot tell whether the user got stronger. Here each exercise is
+// compared with itself: its best set per period against its best set in the first period it appears in. An exercise
+// seen in one period only has nothing to compare and is left out, as is a group with no such exercise.
+export function progressSeries(workouts: OverviewWorkout[], period: OverviewPeriod, now: number): GroupProgress[] {
+  const starts = bucketStarts(period, now);
+  const series = new Map<string, { group: MuscleGroup; best: Map<number, number> }>();
+  for (const workout of workouts) {
+    if (workout.status !== 'finished' || workout.startedAt > now) continue;
+    const bucket = starts.findLastIndex((start) => start <= workout.startedAt);
+    if (bucket < 0) continue;
+    for (const exercise of workout.exercises) {
+      for (const set of exercise.sets) {
+        const strength = strengthOf(exercise, set);
+        if (!strength) continue;
+        const id = `${exerciseKey(exercise.name)}|${strength.measure}`;
+        const entry = series.get(id) ?? { group: groupFor(exercise.name), best: new Map<number, number>() };
+        entry.best.set(bucket, Math.max(entry.best.get(bucket) ?? 0, strength.value));
+        series.set(id, entry);
+      }
+    }
+  }
+  return MUSCLE_GROUP_ORDER.flatMap((group) => {
+    const changes = new Map<number, number[]>();
+    for (const entry of series.values()) {
+      if (entry.group !== group || entry.best.size < 2) continue;
+      const baseline = entry.best.get(Math.min(...entry.best.keys()))!;
+      for (const [bucket, value] of entry.best) changes.set(bucket, [...(changes.get(bucket) ?? []), (value / baseline - 1) * 100]);
+    }
+    if (changes.size < 2) return [];
+    const points = [...changes]
+      .sort(([a], [b]) => a - b)
+      .map(([bucket, values]) => ({ start: starts[bucket], pct: Math.round(values.reduce((sum, v) => sum + v, 0) / values.length) || 0 }));
+    return [{ group, points }];
+  });
 }
