@@ -50,20 +50,25 @@ export async function requestNotifications(): Promise<void> {
   }
 }
 
+import { REST_TONE, restTonePulses } from '../lib/rest-tone';
+
 function tone(): void {
   if (!audio || audio.state !== 'running') return;
   const now = audio.currentTime;
-  for (let i = 0; i < 3; i++) {
+  for (const pulse of restTonePulses()) {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = 880;
-    gain.gain.setValueAtTime(0.0001, now + i * 0.35);
-    gain.gain.exponentialRampToValueAtTime(0.4, now + i * 0.35 + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.35 + 0.25);
+    osc.type = REST_TONE.wave;
+    osc.frequency.value = REST_TONE.frequencyHz;
+    const start = now + pulse.startS;
+    const end = start + pulse.durationS;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(REST_TONE.peak, start + 0.02);
+    gain.gain.setValueAtTime(REST_TONE.peak, end - 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
     osc.connect(gain).connect(audio.destination);
-    osc.start(now + i * 0.35);
-    osc.stop(now + i * 0.35 + 0.3);
+    osc.start(start);
+    osc.stop(end + 0.02);
   }
 }
 
