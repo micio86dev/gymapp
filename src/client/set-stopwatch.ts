@@ -15,17 +15,25 @@ export async function loadSetStopwatch(db: IDBDatabase, workoutId: string): Prom
   return (await getMeta<SetStopwatch>(db, key(workoutId))) ?? null;
 }
 
-// Stops the running stopwatch, if any. Under a second is a mis-tap: the previous value is kept.
-export async function stopSetStopwatch(db: IDBDatabase, workoutId: string, now: number): Promise<void> {
+// Stops the running stopwatch, if any, and reports whether a time was recorded.
+// Under a second is a mis-tap: the previous value is kept. With `complete`, the set is also marked done.
+export async function stopSetStopwatch(
+  db: IDBDatabase,
+  workoutId: string,
+  now: number,
+  { complete = false }: { complete?: boolean } = {},
+): Promise<boolean> {
   const running = await loadSetStopwatch(db, workoutId);
-  if (!running) return;
+  if (!running) return false;
   const seconds = Math.floor((now - running.startedAt) / 1000);
   const set = await readOne<SyncRecord & SetRow>(db, 'workoutSets', running.setId);
-  if (set && set.deletedAt === null && seconds >= 1) {
-    await updateSet(db, set, { durationSec: seconds, reps: null });
+  const recorded = !!set && set.deletedAt === null && seconds >= 1;
+  if (set && recorded) {
+    await updateSet(db, set, { durationSec: seconds, reps: null, ...(complete ? { completed: true } : {}) });
   }
   // Cleared only after the write: a failed save leaves the stopwatch running, so the time is not lost.
   await setMeta(db, key(workoutId), undefined);
+  return recorded;
 }
 
 // Starts a set from zero. Only one stopwatch runs: a running one is stopped and saved first.

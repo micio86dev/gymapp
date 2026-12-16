@@ -344,17 +344,30 @@ export async function mountWorkout(): Promise<void> {
     await reload();
   }
 
-  async function stopStopwatch(): Promise<void> {
-    await stopSetStopwatch(db, id!, Date.now());
+  async function stopStopwatch(complete = false): Promise<boolean> {
+    const recorded = await stopSetStopwatch(db, id!, Date.now(), { complete });
     stopwatch = null;
+    return recorded;
+  }
+
+  // The only place a rest starts: a set was completed, by its tick or by stopping its stopwatch.
+  // A new countdown even if one is running: the completed set's own rest replaces the old one.
+  async function onSetCompleted(ex: ExerciseRow, s: SetRow): Promise<void> {
+    await saveRest(db, restRestartWith(await restMsFor(ex, s), Date.now()));
+    notifyRestChanged();
   }
 
   // One tap starts the set from zero, the next tap stops it and stores the seconds.
-  async function toggleStopwatch(s: SetRow): Promise<void> {
+  async function toggleStopwatch(ex: ExerciseRow, s: SetRow): Promise<void> {
     if (stopwatchBusy) return;
     stopwatchBusy = true;
+    // Both need the tap itself, so they run before anything is awaited.
+    unlockAudio();
+    void requestNotifications();
     try {
-      if (stopwatch?.setId === s.id) await stopStopwatch();
+      if (stopwatch?.setId === s.id) {
+        if (await stopStopwatch(true)) await onSetCompleted(ex, s);
+      }
       else stopwatch = await startSetStopwatch(db, id!, s.id, Date.now());
       void engine.sync();
     } catch {
@@ -376,7 +389,7 @@ export async function mountWorkout(): Promise<void> {
         class: `btn block set-stopwatch ${running ? 'running' : 'secondary'}`,
         type: 'button',
         'aria-label': t('aria.setField', { exercise: ex.name, n: index + 1, field: t(action) }),
-        onclick: () => void toggleStopwatch(s),
+        onclick: () => void toggleStopwatch(ex, s),
       },
       h('span', {}, t(action)),
       time,
@@ -490,16 +503,18 @@ export async function mountWorkout(): Promise<void> {
   }
 
   async function completeSet(ex: ExerciseRow, s: SetRow): Promise<void> {
-    // Ticking a set that is still being timed stops it first, so its seconds are not lost.
+    // Ticking a set that is still being timed is the same as stopping it: it is already done, so no toggle.
+    let stoppedDone = false;
     if (stopwatch?.setId === s.id) {
+      unlockAudio();
       try {
-        await stopStopwatch();
+        stoppedDone = await stopStopwatch(true);
       } catch {
         toast(t('error.couldNotSave'));
         return;
       }
     }
-    const nowDone = await toggleSetDone(db, s.id).catch(() => {
+    const nowDone = stoppedDone || await toggleSetDone(db, s.id).catch(() => {
       toast(t('error.couldNotSave'));
       return null;
     });
@@ -509,9 +524,7 @@ export async function mountWorkout(): Promise<void> {
       // Completing a set starts the rest countdown automatically, for this exercise's rest.
       unlockAudio();
       void requestNotifications();
-      // A new countdown even if one is running: the completed set's own rest replaces the old countdown.
-      await saveRest(db, restRestartWith(await restMsFor(ex, s), Date.now()));
-      notifyRestChanged();
+      await onSetCompleted(ex, s);
     }
     await reload();
   }

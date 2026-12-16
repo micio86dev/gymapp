@@ -77,3 +77,26 @@ describe('set stopwatch', () => {
     expect(await stored(db, FIRST)).toMatchObject({ durationSec: null, reps: 20 });
   });
 });
+
+describe('completing a set with its stopwatch', () => {
+  it('stores the seconds and marks the set done in the same write', async () => {
+    const db = await seed();
+    await startSetStopwatch(db, WORKOUT, FIRST, 20_000);
+    expect(await stopSetStopwatch(db, WORKOUT, 50_000, { complete: true })).toBe(true);
+    expect(await stored(db, FIRST)).toMatchObject({ durationSec: 30, completed: true });
+  });
+
+  it('does not complete the set on a mis-tap under a second', async () => {
+    const db = await seed();
+    await startSetStopwatch(db, WORKOUT, FIRST, 10_000);
+    expect(await stopSetStopwatch(db, WORKOUT, 10_600, { complete: true })).toBe(false);
+    expect((await stored(db, FIRST)).completed).toBe(false);
+  });
+
+  it('does not complete a set that is stopped because another one starts', async () => {
+    const db = await seed();
+    await startSetStopwatch(db, WORKOUT, FIRST, 0);
+    await startSetStopwatch(db, WORKOUT, SECOND, 30_000);
+    expect(await stored(db, FIRST)).toMatchObject({ durationSec: 30, completed: false });
+  });
+});
