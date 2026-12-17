@@ -2,6 +2,7 @@ import { getApp } from '../app';
 import { h, byId, toast } from '../dom';
 import { keepScreenOnDuringWorkout } from '../wake-lock';
 import { togglePref, type AlertPrefs } from '../../lib/alert-prefs';
+import { syncAccordion, toggleAccordion, type AccordionState } from '../../lib/exercise-accordion';
 import { artFor } from '../../lib/exercise-art';
 import { openExerciseDetail } from '../exercise-detail-sheet';
 import { lastCompletedSet, nextPendingExercise, previousSetFor } from '../../lib/workout-assist';
@@ -96,7 +97,7 @@ export async function mountWorkout(): Promise<void> {
     const btn = h(
       'button',
       {
-        class: 'btn secondary',
+        class: 'btn secondary alert-toggle',
         type: 'button',
         onclick: () => {
           alertPrefs = togglePref(alertPrefs, key);
@@ -151,6 +152,7 @@ export async function mountWorkout(): Promise<void> {
     ? (await loadRoutines(db)).find((r) => r.id === workout!.routineId)
     : undefined;
   const exerciseList = h('div', { class: 'stack' });
+  let accordion: AccordionState = new Map();
   // Earlier finished workouts supply the ghost values (last time's numbers) shown as placeholders.
   const history = (await loadWorkouts(db)).filter((w) => w.id !== id);
   const nextCard = h('section', { class: 'card next-card', 'aria-live': 'polite' });
@@ -201,6 +203,7 @@ export async function mountWorkout(): Promise<void> {
       h('strong', {}, next ? next.name : t('workout.allDone')),
     );
     undoBtn.disabled = lastCompletedSet(workout!.exercises) === null;
+    accordion = syncAccordion(accordion, workout!.exercises);
     exerciseList.replaceChildren(...workout!.exercises.map((ex) => exerciseCard(ex)));
     if (workout!.exercises.length === 0) {
       exerciseList.append(h('p', { class: 'muted' }, t('workout.emptyHint')));
@@ -268,12 +271,24 @@ export async function mountWorkout(): Promise<void> {
   }
 
   function exerciseCard(ex: ExerciseRow): HTMLElement {
+    const open = accordion.get(ex.id)?.open ?? true;
+    const toggle = h('button', { class: 'exercise-toggle', type: 'button', 'aria-expanded': String(open) }, ex.name);
+    const body = h('div', { class: 'exercise-body' });
+    body.hidden = !open;
+    // The whole header is the tap target; a tap on the button bubbles up to it.
+    const onToggle = (): void => {
+      accordion = toggleAccordion(accordion, ex.id);
+      const nowOpen = accordion.get(ex.id)?.open ?? true;
+      body.hidden = !nowOpen;
+      toggle.setAttribute('aria-expanded', String(nowOpen));
+    };
+    body.append(...exerciseBody(ex));
     return h(
       'section',
       { class: 'card exercise' },
       h(
         'div',
-        { class: 'exercise-head' },
+        { class: 'exercise-head', onclick: onToggle },
         h('img', {
           class: 'exercise-art',
           src: artFor(ex.name).src,
@@ -283,8 +298,15 @@ export async function mountWorkout(): Promise<void> {
           loading: 'lazy',
           decoding: 'async',
         }),
-        h('h3', {}, ex.name),
+        h('h3', {}, toggle),
+        h('span', { class: 'exercise-progress muted' }, `${ex.sets.filter((s) => s.completed).length}/${ex.sets.length}`),
       ),
+      body,
+    );
+  }
+
+  function exerciseBody(ex: ExerciseRow): HTMLElement[] {
+    return [
       exerciseMeta(ex),
       h('button', { class: 'btn secondary block', type: 'button', onclick: () => void openExerciseDetail(db, engine, ex.name) }, t('detail.open')),
       h('button', { class: 'btn secondary block', type: 'button', onclick: () => void openReplace(ex) }, t('exercise.replace')),
@@ -313,7 +335,7 @@ export async function mountWorkout(): Promise<void> {
         },
         t('workout.addSet'),
       ),
-    );
+    ];
   }
 
   // Writes one set field as it is typed: stored at once, synced after a short pause.
