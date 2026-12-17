@@ -44,6 +44,12 @@ describe('alertChannels', () => {
     const denied = alertChannels(DEFAULT_ALERT_PREFS, 'denied');
     expect(denied).toMatchObject({ vibrateInNotification: false, vibrateDevice: true });
   });
+  it('with the page on screen the device vibrates even if a notification is shown', () => {
+    const visible = alertChannels(DEFAULT_ALERT_PREFS, 'granted', true);
+    expect(visible).toMatchObject({ notification: true, vibrateInNotification: false, vibrateDevice: true });
+    const off = alertChannels({ sound: true, vibrate: false }, 'granted', true);
+    expect(off.vibrateDevice || off.vibrateInNotification).toBe(false);
+  });
   it('no vibration at all when the user turned it off', () => {
     const off = alertChannels({ sound: true, vibrate: false }, 'granted');
     expect(off.vibrateDevice || off.vibrateInNotification).toBe(false);

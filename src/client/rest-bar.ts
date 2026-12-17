@@ -3,7 +3,7 @@
 // end-of-rest alert once per countdown, and reloads the stored state when a workout changes it.
 import { h } from './dom';
 import { t } from './i18n';
-import { alertRestFinished } from './alerts';
+import { alertRestFinished, unlockAudio } from './alerts';
 import { loadRestAndCheck, saveRest } from './timers-store';
 import {
   REST_EXTRA_MS,
@@ -85,6 +85,8 @@ export async function mountRestBar(db: IDBDatabase, root: HTMLElement): Promise<
     render();
   }
 
+  // Every page load starts with no audio context, so any tap unlocks it (a rest may already be running).
+  document.addEventListener('click', unlockAudio, { capture: true });
   window.addEventListener(REST_CHANGED, () => void reload());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void reload();

@@ -1,7 +1,7 @@
 // End-of-rest alert: vibration, a short tone and (when allowed) a system notification.
 //
 // Android Chrome rules this respects:
-// - Audio can only start after a user gesture, so we unlock it on the first tap ("Start rest").
+// - Audio can only start after a user gesture, so the rest bar unlocks it on any tap, on every page.
 // - Vibration needs prior user activation too, and is silently ignored when the page is hidden
 //   in some builds, so the notification is the fallback that works with the screen locked.
 // - When the screen is locked the JS timer may be frozen; on return the timer state is recomputed
@@ -77,7 +77,8 @@ function permissionState(): NotificationPermissionState {
 }
 
 export async function alertRestFinished(prefs: AlertPrefs = loadAlertPrefs()): Promise<void> {
-  const channels = alertChannels(prefs, permissionState());
+  const visible = typeof document !== 'undefined' && document.visibilityState === 'visible';
+  const channels = alertChannels(prefs, permissionState(), visible);
   if (channels.tone) tone();
   if (channels.vibrateDevice) {
     try {

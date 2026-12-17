@@ -49,6 +49,15 @@ describe('alertRestFinished', () => {
     expect(vibrate).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])('with the page on screen, the device vibrates once (notification fails: %s)', async (notificationFails) => {
+    setup('granted', { notificationFails });
+    stub('document', { visibilityState: 'visible' });
+    await alertRestFinished(ON);
+    expect(showNotification).toHaveBeenCalledTimes(1);
+    expect(showNotification.mock.calls[0][1].vibrate).toEqual([]);
+    expect(vibrate).toHaveBeenCalledTimes(1);
+  });
+
   it('without permission, the device vibrates and no notification is shown', async () => {
     setup('denied');
     await alertRestFinished(ON);

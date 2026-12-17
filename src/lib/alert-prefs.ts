@@ -34,14 +34,16 @@ export interface AlertChannels {
   notification: boolean;
 }
 
-// Which channels fire at the end of a rest. The notification is shown only when permission is granted, and
-// then it carries the vibration, so the device is never asked to vibrate twice for the same alert.
-export function alertChannels(prefs: AlertPrefs, permission: NotificationPermissionState): AlertChannels {
+// Which channels fire at the end of a rest. The notification is shown only when permission is granted. With the
+// page on screen the device vibrates itself, because Android lets the notification channel override the pattern
+// of a notification; with the page hidden the notification carries it. Never both for the same alert.
+export function alertChannels(prefs: AlertPrefs, permission: NotificationPermissionState, visible = false): AlertChannels {
   const notification = permission === 'granted';
+  const inNotification = notification && !visible;
   return {
     tone: prefs.sound,
-    vibrateDevice: prefs.vibrate && !notification,
-    vibrateInNotification: prefs.vibrate && notification,
+    vibrateDevice: prefs.vibrate && !inNotification,
+    vibrateInNotification: prefs.vibrate && inNotification,
     notification,
   };
 }
